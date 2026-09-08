@@ -20,3 +20,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Development test data
+database/create_test_users.py
