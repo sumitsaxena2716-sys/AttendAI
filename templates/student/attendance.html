@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance - AttendAI{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid py-4">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">My Attendance</h2>
+            <p class="text-muted mb-0">
+                View your attendance records and performance
+            </p>
+        </div>
+
+        <a href="{{ url_for('student_dashboard') }}"
+           class="btn btn-outline-primary">
+            Back to Dashboard
+        </a>
+    </div>
+
+
+    <!-- Overall Attendance -->
+    <div class="row g-4 mb-4">
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Overall Attendance</h6>
+
+                    <h2 class="fw-bold">
+                        {{ attendance_percentage if attendance_percentage is not none else "--" }}{% if attendance_percentage is not none %}%{% endif %}
+                    </h2>
+
+                    <small class="text-muted">
+                        Across all classes
+                    </small>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Classes Present</h6>
+
+                    <h2 class="fw-bold">
+                        {{ present_count if present_count is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        Present / Late
+                    </small>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Classes Absent</h6>
+
+                    <h2 class="fw-bold">
+                        {{ absent_count if absent_count is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        Missed classes
+                    </small>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- Subject-wise Attendance -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <h4 class="fw-bold mb-3">
+                Subject-wise Attendance
+            </h4>
+
+            {% if subject_attendance %}
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>Subject</th>
+                            <th>Present</th>
+                            <th>Absent</th>
+                            <th>Total Classes</th>
+                            <th>Attendance</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for subject in subject_attendance %}
+
+                        <tr>
+                            <td>
+                                <strong>
+                                    {{ subject.subject_name }}
+                                </strong>
+
+                                <br>
+
+                                <small class="text-muted">
+                                    {{ subject.subject_code }}
+                                </small>
+                            </td>
+
+                            <td>
+                                {{ subject.present_count }}
+                            </td>
+
+                            <td>
+                                {{ subject.absent_count }}
+                            </td>
+
+                            <td>
+                                {{ subject.total_classes }}
+                            </td>
+
+                            <td>
+                                {{ subject.attendance_percentage }}%
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            {% else %}
+
+            <div class="alert alert-secondary mb-0">
+                No attendance records are available yet.
+            </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+
+    <!-- Recent Attendance -->
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            <h4 class="fw-bold mb-3">
+                Recent Attendance
+            </h4>
+
+            {% if recent_attendance %}
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Subject</th>
+                            <th>Status</th>
+                            <th>Verification</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for record in recent_attendance %}
+
+                        <tr>
+                            <td>
+                                {{ record.session_date }}
+                            </td>
+
+                            <td>
+                                {{ record.subject_name }}
+                            </td>
+
+                            <td>
+                                {{ record.attendance_status|capitalize }}
+                            </td>
+
+                            <td>
+                                {{ record.verification_result|capitalize }}
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            {% else %}
+
+            <div class="alert alert-secondary mb-0">
+                Your recent attendance will appear here once attendance
+                is recorded.
+            </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

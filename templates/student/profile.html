@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile - AttendAI{% endblock %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <!-- Page Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">My Profile</h2>
+            <p class="text-muted mb-0">
+                View your registered information
+            </p>
+        </div>
+
+        <a href="{{ url_for('student_dashboard') }}"
+           class="btn btn-outline-primary">
+            Back to Dashboard
+        </a>
+    </div>
+
+
+    <!-- Profile Card -->
+    <div class="card shadow-sm">
+
+        <div class="card-body p-4">
+
+            <div class="row g-4">
+
+                <!-- Full Name -->
+                <div class="col-md-6">
+                    <label class="form-label text-muted">
+                        Full Name
+                    </label>
+
+                    <div class="form-control bg-light">
+                        {{ student.full_name if student else "Not available" }}
+                    </div>
+                </div>
+
+
+                <!-- Roll Number -->
+                <div class="col-md-6">
+                    <label class="form-label text-muted">
+                        Roll Number
+                    </label>
+
+                    <div class="form-control bg-light">
+                        {{ student.roll_number if student else "Not available" }}
+                    </div>
+                </div>
+
+
+                <!-- Course -->
+                <div class="col-md-6">
+                    <label class="form-label text-muted">
+                        Course
+                    </label>
+
+                    <div class="form-control bg-light">
+                        {{ student.course if student else "Not available" }}
+                    </div>
+                </div>
+
+
+                <!-- Semester -->
+                <div class="col-md-6">
+                    <label class="form-label text-muted">
+                        Semester
+                    </label>
+
+                    <div class="form-control bg-light">
+                        {{ student.semester if student else "Not available" }}
+                    </div>
+                </div>
+
+
+                <!-- Section -->
+                <div class="col-md-6">
+                    <label class="form-label text-muted">
+                        Section
+                    </label>
+
+                    <div class="form-control bg-light">
+                        {{ student.section if student else "Not available" }}
+                    </div>
+                </div>
+
+
+                <!-- Email -->
+                <div class="col-md-6">
+                    <label class="form-label text-muted">
+                        Email
+                    </label>
+
+                    <div class="form-control bg-light">
+                        {{ student.email if student and student.email else session.get("email") }}
+                    </div>
+                </div>
+
+
+                <!-- Role -->
+                <div class="col-md-6">
+                    <label class="form-label text-muted">
+                        Account Role
+                    </label>
+
+                    <div class="form-control bg-light">
+                        Student
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

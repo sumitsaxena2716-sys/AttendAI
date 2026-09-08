@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block title %}Student Dashboard - AttendAI{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid py-4">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Student Dashboard</h2>
+            <p class="text-muted mb-0">
+                Welcome back to AttendAI
+            </p>
+        </div>
+
+        <a href="{{ url_for('logout') }}" class="btn btn-outline-danger">
+            Logout
+        </a>
+    </div>
+
+
+    <!-- Student Information -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+
+            <h4 class="fw-bold mb-2">
+                {{ student.full_name if student else session.get("email") }}
+            </h4>
+
+            <p class="text-muted mb-1">
+                Roll Number:
+                {{ student.roll_number if student else "Not available" }}
+            </p>
+
+            <p class="text-muted mb-0">
+                Role: Student
+            </p>
+
+        </div>
+    </div>
+
+
+    <!-- Attendance Statistics -->
+    <div class="row g-4 mb-4">
+
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Attendance</h6>
+
+                    <h2 class="fw-bold">
+                        {{ attendance_percentage if attendance_percentage is not none else "--" }}{% if attendance_percentage is not none %}%{% endif %}
+                    </h2>
+
+                    <small class="text-muted">
+                        Overall attendance
+                    </small>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Present</h6>
+
+                    <h2 class="fw-bold">
+                        {{ present_count if present_count is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        Classes attended
+                    </small>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Absent</h6>
+
+                    <h2 class="fw-bold">
+                        {{ absent_count if absent_count is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        Classes missed
+                    </small>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">AI Risk Score</h6>
+
+                    <h2 class="fw-bold">
+                        {{ risk_score if risk_score is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        ML analysis
+                    </small>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- Quick Actions -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+
+            <h4 class="fw-bold mb-3">
+                Quick Actions
+            </h4>
+
+            <div class="row g-3">
+
+                <div class="col-md-4">
+                    <a href="{{ url_for('student_attendance') }}"
+                       class="btn btn-primary w-100 py-3">
+                        View Attendance
+                    </a>
+                </div>
+
+                <div class="col-md-4">
+                    <a href="#"
+                       class="btn btn-outline-primary w-100 py-3">
+                        Scan QR
+                    </a>
+                </div>
+
+                <div class="col-md-4">
+                    <a href="{{ url_for('student_profile') }}"
+                       class="btn btn-outline-secondary w-100 py-3">
+                        My Profile
+                    </a>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+
+    <!-- AI Insights -->
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            <h4 class="fw-bold mb-3">
+                AI Insights
+            </h4>
+
+            {% if ai_insights %}
+
+                {% for insight in ai_insights %}
+                    <div class="alert alert-info mb-2">
+                        {{ insight }}
+                    </div>
+                {% endfor %}
+
+            {% else %}
+
+                <div class="alert alert-secondary mb-0">
+                    AI insights will appear here once enough attendance
+                    data is available for analysis.
+                </div>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

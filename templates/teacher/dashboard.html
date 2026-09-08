@@ -1,0 +1,347 @@
+{% extends "base.html" %}
+
+{% block title %}Teacher Dashboard - AttendAI{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid py-4">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Teacher Dashboard</h2>
+            <p class="text-muted mb-0">
+                Manage classes, attendance and student performance
+            </p>
+        </div>
+
+        <a href="{{ url_for('logout') }}"
+           class="btn btn-outline-danger">
+            Logout
+        </a>
+    </div>
+
+
+    <!-- Teacher Information -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <div class="row align-items-center">
+
+                <div class="col-md-8">
+
+                    <h4 class="fw-bold mb-1">
+                        {{ teacher.full_name if teacher else session.get("email") }}
+                    </h4>
+
+                    <p class="text-muted mb-1">
+                        Employee ID:
+                        {{ teacher.employee_id if teacher else "Not available" }}
+                    </p>
+
+                    <p class="text-muted mb-0">
+                        Department:
+                        {{ teacher.department if teacher else "Not available" }}
+                    </p>
+
+                </div>
+
+                <div class="col-md-4 text-md-end mt-3 mt-md-0">
+
+                    <span class="badge bg-primary fs-6 px-3 py-2">
+                        Teacher
+                    </span>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Quick Statistics -->
+    <div class="row g-4 mb-4">
+
+        <div class="col-md-3">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6 class="text-muted">
+                        Total Students
+                    </h6>
+
+                    <h2 class="fw-bold">
+                        {{ total_students if total_students is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        Registered students
+                    </small>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="col-md-3">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6 class="text-muted">
+                        Active Classes
+                    </h6>
+
+                    <h2 class="fw-bold">
+                        {{ active_classes if active_classes is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        Currently active
+                    </small>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="col-md-3">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6 class="text-muted">
+                        Today's Sessions
+                    </h6>
+
+                    <h2 class="fw-bold">
+                        {{ todays_sessions if todays_sessions is not none else "--" }}
+                    </h2>
+
+                    <small class="text-muted">
+                        Attendance sessions
+                    </small>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="col-md-3">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6 class="text-muted">
+                        Attendance Rate
+                    </h6>
+
+                    <h2 class="fw-bold">
+                        {{ attendance_rate if attendance_rate is not none else "--" }}{% if attendance_rate is not none %}%{% endif %}
+                    </h2>
+
+                    <small class="text-muted">
+                        Overall class attendance
+                    </small>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Main Actions -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <h4 class="fw-bold mb-3">
+                Attendance Management
+            </h4>
+
+            <div class="row g-3">
+
+                <div class="col-md-4">
+
+                    <a href="{{ url_for('teacher_qr') }}"
+                       class="btn btn-primary w-100 py-3">
+
+                        Generate QR
+
+                    </a>
+
+                </div>
+
+
+                <div class="col-md-4">
+
+                    <a href="{{ url_for('teacher_live_attendance') }}"
+                       class="btn btn-outline-primary w-100 py-3">
+
+                        Live Attendance
+
+                    </a>
+
+                </div>
+
+
+                <div class="col-md-4">
+
+                    <a href="{{ url_for('teacher_reports') }}"
+                       class="btn btn-outline-secondary w-100 py-3">
+
+                        Attendance Reports
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- AI Analytics -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+
+                <div>
+                    <h4 class="fw-bold mb-1">
+                        AI Analytics
+                    </h4>
+
+                    <p class="text-muted mb-0">
+                        Monitor attendance patterns and student risk
+                    </p>
+                </div>
+
+                <span class="badge bg-info text-dark">
+                    AI / ML
+                </span>
+
+            </div>
+
+
+            {% if ai_alerts %}
+
+                {% for alert in ai_alerts %}
+
+                    <div class="alert alert-warning mb-2">
+                        {{ alert }}
+                    </div>
+
+                {% endfor %}
+
+            {% else %}
+
+                <div class="alert alert-secondary mb-0">
+
+                    AI attendance analytics will appear here once
+                    sufficient attendance data is available.
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+
+    <!-- Recent Sessions -->
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            <h4 class="fw-bold mb-3">
+                Recent Attendance Sessions
+            </h4>
+
+            {% if recent_sessions %}
+
+                <div class="table-responsive">
+
+                    <table class="table table-bordered table-hover align-middle">
+
+                        <thead class="table-light">
+
+                            <tr>
+                                <th>Date</th>
+                                <th>Subject</th>
+                                <th>Start Time</th>
+                                <th>Status</th>
+                            </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                            {% for session_item in recent_sessions %}
+
+                            <tr>
+
+                                <td>
+                                    {{ session_item.session_date }}
+                                </td>
+
+                                <td>
+                                    {{ session_item.subject_name }}
+                                </td>
+
+                                <td>
+                                    {{ session_item.start_time }}
+                                </td>
+
+                                <td>
+                                    {{ session_item.session_status|capitalize }}
+                                </td>
+
+                            </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            {% else %}
+
+                <div class="alert alert-secondary mb-0">
+
+                    No attendance sessions have been created yet.
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
