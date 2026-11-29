@@ -14,6 +14,7 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
     role ENUM('student', 'teacher', 'admin') NOT NULL,
     is_active BOOLEAN DEFAULT TRUE,
+    must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -230,7 +231,24 @@ CREATE TABLE ml_predictions (
 
 
 -- =========================================
--- 11. NOTIFICATIONS
+-- 11. TEACHER SUBJECT / CLASS ASSIGNMENTS
+-- =========================================
+
+CREATE TABLE IF NOT EXISTS teacher_subject_assignments (
+    assignment_id INT AUTO_INCREMENT PRIMARY KEY,
+    teacher_id INT NOT NULL,
+    subject_id INT NOT NULL,
+    class_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_teacher_subject_class UNIQUE (teacher_id, subject_id, class_id),
+    FOREIGN KEY (teacher_id) REFERENCES teachers(teacher_id) ON DELETE CASCADE,
+    FOREIGN KEY (subject_id) REFERENCES subjects(subject_id) ON DELETE CASCADE,
+    FOREIGN KEY (class_id) REFERENCES class_sections(class_id) ON DELETE CASCADE
+);
+
+
+-- =========================================
+-- 12. NOTIFICATIONS
 -- =========================================
 
 CREATE TABLE notifications (
