@@ -1,14 +1,16 @@
-# Virtual environment
+# Python virtual environments
 venv/
 .venv/
 
-# Python cache
+# Python cache and test artifacts
 __pycache__/
 *.py[cod]
+.pytest_cache/
 
-# Environment variables / secrets
+# Environment variables and secrets
 .env
 .env.*
+!.env.example
 
 # IDE
 .vscode/
@@ -18,8 +20,22 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Logs
+# Logs and generated reports
 *.log
+reports/pytest-results.xml
 
-# Development test data
-database/create_test_users.py
+# Backups
+Backups/
+*.backup
+*.before_otp_backup
+
+# Local databases and test data
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# Personal and real student/teacher data
+*.xlsx
+*.xls
+*.csv
