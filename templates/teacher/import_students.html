@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Import Students - AttendAI{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <h1 class="h3">Import Students from Excel</h1>
+  <p class="text-secondary">Import students only into a class and subject assigned to your teacher account.</p>
+  <div class="card"><div class="card-body">
+    <a class="btn btn-outline-primary mb-3" href="{{ url_for('teacher_student_template') }}">Download Student Excel Template</a>
+    <form method="post" action="{{ url_for('teacher_import_students') }}" enctype="multipart/form-data" class="row g-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-md-8"><label class="form-label" for="assignment_id">Assigned Subject / Class</label>
+        <select class="form-select" name="assignment_id" id="assignment_id" required><option value="">Choose assigned class</option>
+        {% for a in assignments %}<option value="{{ a.class_id }}:{{ a.subject_id }}">{{ a.subject_code }} — {{ a.subject_name }} | {{ a.class_name }} | Sem {{ a.semester }} Section {{ a.section }} ({{ a.academic_year }})</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-8"><label class="form-label" for="excel_file">Students Excel (.xlsx)</label><input class="form-control" type="file" id="excel_file" name="excel_file" accept=".xlsx" required></div>
+      <div class="col-md-4 d-flex align-items-end"><button class="btn btn-primary">Validate & Import Students</button></div>
+    </form>
+    <p class="form-text mt-2">Required columns: roll_number, full_name, email, course, semester, section. Maximum 2 MB and 500 rows. New student accounts receive randomly generated temporary passwords shown once after import.</p>
+  </div></div>
+</div>
+{% endblock %}

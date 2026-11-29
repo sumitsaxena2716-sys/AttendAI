@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Notifications | AttendAI{% endblock %}
+{% block content %}
+<div class="container-fluid" style="max-width:1050px">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div><span class="text-primary small fw-bold text-uppercase">Activity center</span><h1 class="mb-1">Notifications</h1><p class="mb-0">Your recent attendance, warning, AI insight and system updates.</p></div>
+    <button class="btn btn-outline-primary" type="button" id="historyMarkAll"><i class="bi bi-check2-all me-2"></i>Mark all as read</button>
+  </div>
+  <div class="card"><div class="card-body p-0"><div id="notificationHistoryList" class="notification-history-list"><div class="notification-empty">Loading notifications…</div></div></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/notifications_history.js') }}" defer></script>
+<style>.notification-history-list .notification-item{padding:18px 20px}.notification-history-list .notification-copy strong{font-size:13px}.notification-history-list .notification-copy p{font-size:12px}</style>
+{% endblock %}

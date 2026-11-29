@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Enter Attendance OTP - AttendAI{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="card shadow-sm mx-auto" style="max-width:560px">
+    <div class="card-body p-4">
+      <h1 class="h4">Enter attendance OTP</h1>
+      <p class="text-secondary">Enter the session ID and six-digit OTP shared by your teacher. OTP expires after 120 seconds and allows up to five attempts for your account. Each student can use the code once.</p>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label" for="session_id">Session ID</label>
+          <input class="form-control" id="session_id" name="session_id" type="number" min="1" value="{{ session_id or '' }}" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="otp">Six-digit OTP</label>
+          <input class="form-control" id="otp" name="otp" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required>
+        </div>
+        <fieldset class="mb-3">
+          <legend class="form-label">Additional verification method</legend>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="verification_method" id="methodFace" value="face" {% if verification_method != 'qr' %}checked{% endif %}>
+            <label class="form-check-label" for="methodFace">Face verification (OTP + Face)</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="verification_method" id="methodQr" value="qr" {% if verification_method == 'qr' %}checked{% endif %} {% if not session.get('pending_qr_session_id') %}disabled{% endif %}>
+            <label class="form-check-label" for="methodQr">QR verification (scan QR first, then OTP)</label>
+          </div>
+          {% if not session.get('pending_qr_session_id') %}
+          <div class="form-text">QR option becomes available after scanning the teacher's active QR code.</div>
+          {% endif %}
+        </fieldset>
+        <button class="btn btn-primary w-100" type="submit">Verify OTP and continue</button>
+      </form>
+      <a class="btn btn-link mt-2" href="{{ url_for('student_dashboard') }}">Back to dashboard</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Admin Overview - AttendAI{% endblock %}
+{% block content %}
+<div class="admin-dashboard" id="adminDashboard"
+     data-trend='{{ trend|tojson|forceescape }}'
+     data-status='{{ status_counts|tojson|forceescape }}'>
+  <section class="admin-welcome">
+    <div>
+      <div class="eyebrow"><i class="bi bi-shield-check"></i> ADMIN CONTROL CENTER</div>
+      <h1>System overview</h1>
+      <p>Monitor campus attendance, user activity and verification health from one place.</p>
+    </div>
+    <div class="dashboard-date"><i class="bi bi-calendar3"></i><span>{{ current_year }} · Live system summary</span></div>
+  </section>
+
+  <section class="admin-kpi-grid" aria-label="Key system metrics">
+    <article class="admin-kpi-card"><div class="kpi-icon kpi-cyan"><i class="bi bi-people"></i></div><div class="kpi-label">Total users</div><div class="kpi-value">{{ user_stats.total_users|default(0) }}</div><div class="kpi-foot">{{ user_stats.active_users|default(0) }} active accounts</div></article>
+    <article class="admin-kpi-card"><div class="kpi-icon kpi-green"><i class="bi bi-person-badge"></i></div><div class="kpi-label">Students</div><div class="kpi-value">{{ counts.get('student',0) }}</div><div class="kpi-foot">Registered student accounts</div></article>
+    <article class="admin-kpi-card"><div class="kpi-icon kpi-violet"><i class="bi bi-person-video3"></i></div><div class="kpi-label">Teachers</div><div class="kpi-value">{{ counts.get('teacher',0) }}</div><div class="kpi-foot">Faculty accounts</div></article>
+    <article class="admin-kpi-card"><div class="kpi-icon kpi-blue"><i class="bi bi-shield-lock"></i></div><div class="kpi-label">Administrators</div><div class="kpi-value">{{ counts.get('admin',0) }}</div><div class="kpi-foot">Administrator accounts</div></article>
+    <article class="admin-kpi-card"><div class="kpi-icon kpi-amber"><i class="bi bi-broadcast"></i></div><div class="kpi-label">Active sessions</div><div class="kpi-value">{{ session_stats.active_sessions|default(0) }}</div><div class="kpi-foot">{{ session_stats.today_sessions|default(0) }} created today</div></article>
+    <article class="admin-kpi-card"><div class="kpi-icon kpi-blue"><i class="bi bi-clipboard2-check"></i></div><div class="kpi-label">Attendance records</div><div class="kpi-value">{{ attendance_stats.total_records|default(0) }}</div><div class="kpi-foot">All recorded sessions</div></article>
+    <article class="admin-kpi-card"><div class="kpi-icon kpi-teal"><i class="bi bi-graph-up-arrow"></i></div><div class="kpi-label">Attendance rate</div><div class="kpi-value">{{ attendance_rate }}<small>%</small></div><div class="kpi-foot">Present + late / all records</div></article>
+  </section>
+
+  <section class="admin-chart-grid">
+    <article class="admin-panel admin-trend-panel">
+      <div class="admin-panel-heading"><div><h2>Attendance activity</h2><p>Daily records across the last 7 days</p></div><span class="panel-icon"><i class="bi bi-activity"></i></span></div>
+      <div class="admin-chart-wrap"><canvas id="attendanceTrendChart" role="img" aria-label="Attendance records over the last seven days"></canvas></div>
+      <div class="chart-legend-note"><span><i class="legend-dot legend-cyan"></i> Total attendance records</span><span><i class="legend-dot legend-green"></i> Present / late</span></div>
+    </article>
+    <article class="admin-panel admin-status-panel">
+      <div class="admin-panel-heading"><div><h2>Attendance breakdown</h2><p>Distribution by recorded status</p></div><span class="panel-icon"><i class="bi bi-pie-chart"></i></span></div>
+      <div class="status-chart-wrap"><canvas id="attendanceStatusChart" role="img" aria-label="Attendance status distribution"></canvas></div>
+      <div class="status-stat-list">
+        <div><span><i class="legend-dot legend-green"></i> Present</span><strong>{{ status_counts.get('present',0) }}</strong></div>
+        <div><span><i class="legend-dot legend-cyan"></i> Late</span><strong>{{ status_counts.get('late',0) }}</strong></div>
+        <div><span><i class="legend-dot legend-amber"></i> Absent</span><strong>{{ status_counts.get('absent',0) }}</strong></div>
+        <div><span><i class="legend-dot legend-red"></i> Rejected</span><strong>{{ status_counts.get('rejected',0) }}</strong></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="admin-lower-grid">
+    <article class="admin-panel">
+      <div class="admin-panel-heading"><div><h2>Subject performance</h2><p>Top 5 subjects by recorded attendance volume</p></div><i class="bi bi-book panel-heading-icon"></i></div>
+      {% if subjects %}<div class="subject-performance-list">
+        {% for subject in subjects %}<div class="subject-performance-item"><div class="subject-row-top"><div><strong>{{ subject.code }}</strong><span>{{ subject.name }}</span></div><b>{{ subject.rate }}%</b></div><div class="subject-progress"><span style="width: {{ subject.rate }}%"></span></div><small>{{ subject.total }} attendance records</small></div>{% endfor %}
+      </div>{% else %}<div class="admin-empty-state"><i class="bi bi-bar-chart"></i><strong>No subject data yet</strong><span>Subject analytics will appear after attendance is recorded.</span></div>{% endif %}
+    </article>
+    <article class="admin-panel admin-health-panel">
+      <div class="admin-panel-heading"><div><h2>Verification health</h2><p>Signals requiring administrator attention</p></div><i class="bi bi-shield-exclamation panel-heading-icon"></i></div>
+      <div class="health-metric"><span class="health-metric-icon health-warning"><i class="bi bi-exclamation-triangle"></i></span><div><strong>{{ attendance_stats.suspicious_records|default(0) }}</strong><span>Suspicious verification records</span></div></div>
+      <div class="health-metric"><span class="health-metric-icon health-danger"><i class="bi bi-x-circle"></i></span><div><strong>{{ attendance_stats.rejected_records|default(0) }}</strong><span>Rejected attendance records</span></div></div>
+      <div class="health-callout"><i class="bi bi-info-circle"></i><span>Review unusual verification activity and confirm records with the responsible teacher.</span></div>
+    </article>
+  </section>
+
+  <section class="admin-panel admin-recent-panel">
+    <div class="admin-panel-heading"><div><h2>Recent attendance sessions</h2><p>Latest sessions created across the campus</p></div><a class="admin-text-link" href="{{ url_for('admin_users') }}">Manage users <i class="bi bi-arrow-up-right"></i></a></div>
+    <div class="table-responsive"><table class="table admin-data-table align-middle mb-0"><thead><tr><th>Subject / Class</th><th>Teacher</th><th>Date</th><th>Marked</th><th>Status</th></tr></thead><tbody>
+      {% for item in recent_sessions %}<tr><td><strong>{{ item.subject_name }}</strong><small>{{ item.class_name }} · Sem {{ item.semester }} · {{ item.section }}</small></td><td>{{ item.teacher_name }}</td><td>{{ item.session_date_label }}<small>{{ item.start_time_label }}</small></td><td><strong>{{ item.marked_count }}</strong></td><td><span class="session-status status-{{ item.session_status|lower|replace(' ','-') }}">{{ item.session_status|title }}</span></td></tr>
+      {% else %}<tr><td colspan="5"><div class="admin-empty-state compact"><i class="bi bi-calendar2-x"></i><strong>No attendance sessions found</strong><span>Newly created sessions will appear here.</span></div></td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <div class="admin-dashboard-footer"><span><i class="bi bi-database-check"></i> Analytics sourced from AttendAI database records</span><a href="{{ url_for('admin_users') }}">User management <i class="bi bi-arrow-right"></i></a> <span class="mx-2">·</span><a href="{{ url_for('admin_academic_management') }}">Academic management <i class="bi bi-arrow-right"></i></a></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/admin_dashboard.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Student Roster · AttendAI{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">CLASS MANAGEMENT</span>
+    <h1>Student roster</h1>
+    <p>Students enrolled in subjects and classes assigned to your teacher account.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-light" href="{{ url_for('teacher_student_roster_export', q=filters.q, course=filters.course, semester=filters.semester, section=filters.section, subject=filters.subject) }}">
+      <i class="bi bi-file-earmark-excel me-2"></i>Export Excel
+    </a>
+    <a class="btn btn-primary" href="{{ url_for('teacher_import_students') }}">
+      <i class="bi bi-file-earmark-spreadsheet me-2"></i>Import students
+    </a>
+  </div>
+</section>
+
+<section class="metric-grid mb-4" aria-label="Roster summary">
+  <article class="metric-card">
+    <span class="metric-icon cyan"><i class="bi bi-people"></i></span>
+    <span class="metric-label">Total students</span>
+    <strong>{{ total_students }}</strong>
+    <small>Across your assigned classes</small>
+  </article>
+  <article class="metric-card">
+    <span class="metric-icon violet"><i class="bi bi-journal-bookmark"></i></span>
+    <span class="metric-label">Assigned subjects</span>
+    <strong>{{ assignments|length }}</strong>
+    <small>Subject/class assignments</small>
+  </article>
+  <article class="metric-card">
+    <span class="metric-icon cyan"><i class="bi bi-funnel"></i></span>
+    <span class="metric-label">Matching students</span>
+    <strong>{{ filtered_total }}</strong>
+    <small>After applying filters</small>
+  </article>
+</section>
+
+<section class="surface-panel mb-4">
+  <div class="panel-title">
+    <div><span class="eyebrow">FIND STUDENTS</span><h2>Search & filters</h2></div>
+  </div>
+  <form method="get" action="{{ url_for('teacher_student_roster') }}" class="row g-3 align-items-end">
+    <div class="col-12 col-md-6 col-xl-4">
+      <label class="form-label" for="roster-search">Search name, roll number or email</label>
+      <input class="form-control" id="roster-search" name="q" type="search"
+             value="{{ filters.q }}" placeholder="e.g. BCA001 or Aarav Sharma">
+    </div>
+    <div class="col-12 col-md-6 col-xl-2">
+      <label class="form-label" for="filter-course">Course</label>
+      <select class="form-select" id="filter-course" name="course">
+        <option value="">All courses</option>
+        {% for value in courses %}<option value="{{ value }}" {% if filters.course == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <label class="form-label" for="filter-semester">Semester</label>
+      <select class="form-select" id="filter-semester" name="semester">
+        <option value="">All semesters</option>
+        {% for value in semesters %}<option value="{{ value }}" {% if filters.semester == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <label class="form-label" for="filter-section">Section</label>
+      <select class="form-select" id="filter-section" name="section">
+        <option value="">All sections</option>
+        {% for value in sections %}<option value="{{ value }}" {% if filters.section == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-4 col-xl-2">
+      <label class="form-label" for="filter-subject">Subject</label>
+      <select class="form-select" id="filter-subject" name="subject">
+        <option value="">All subjects</option>
+        {% for value in subjects %}<option value="{{ value }}" {% if filters.subject == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-12 d-flex flex-wrap gap-2">
+      <button class="btn btn-primary" type="submit"><i class="bi bi-search me-2"></i>Apply filters</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('teacher_student_roster') }}"><i class="bi bi-arrow-counterclockwise me-2"></i>Reset filters</a>
+      <a class="btn btn-outline-success" href="{{ url_for('teacher_student_roster_export', q=filters.q, course=filters.course, semester=filters.semester, section=filters.section, subject=filters.subject) }}"><i class="bi bi-download me-2"></i>Export filtered list</a>
+    </div>
+  </form>
+</section>
+
+<section class="surface-panel">
+  <div class="panel-title">
+    <div><span class="eyebrow">ENROLLED STUDENTS</span><h2>Student details</h2></div>
+    <span class="text-secondary small">{{ students|length }} enrollment records shown</span>
+  </div>
+  {% if students %}
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr>
+        <th>Roll number</th><th>Student name</th><th>Email</th>
+        <th>Course / Semester</th><th>Section</th><th>Subject</th><th>Academic year</th>
+      </tr></thead>
+      <tbody>
+      {% for student in students %}
+        <tr>
+          <td><strong>{{ student.roll_number }}</strong></td>
+          <td>{{ student.full_name }}</td>
+          <td>{{ student.email }}</td>
+          <td>{{ student.course }} · Sem {{ student.class_semester }}</td>
+          <td>{{ student.class_section }}</td>
+          <td><span class="fw-semibold">{{ student.subject_code }}</span><br><small class="text-secondary">{{ student.subject_name }}</small></td>
+          <td>{{ student.academic_year }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="bi bi-people"></i>
+    <strong>No matching students</strong>
+    <span>Try changing or resetting the search and filters. If this class has no enrolled students yet, import a student list.</span>
+    <a class="btn btn-primary mt-3" href="{{ url_for('teacher_student_roster') }}">Reset filters</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

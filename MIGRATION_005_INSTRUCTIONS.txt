@@ -1,0 +1,14 @@
+AttendAI - Migration 005: Temporary Password Enforcement
+
+IMPORTANT: Back up the database before applying this migration.
+
+For the existing attendai_db database, execute this file ONCE in MySQL Workbench:
+  database/migrations/005_temporary_password_enforcement.sql
+
+The migration adds users.must_change_password with DEFAULT FALSE.
+Existing accounts remain unchanged. Newly imported student/teacher accounts
+will be marked TRUE and must change their temporary password at first login.
+
+Do not execute migration 005 a second time. If the column already exists,
+skip this migration. Fresh databases created from database/schema.sql already
+contain the column and do not need this migration.

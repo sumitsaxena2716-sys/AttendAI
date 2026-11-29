@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}User Management - AttendAI{% endblock %}
+{% block content %}
+<div class="container">
+  <h1 class="h3">User Management</h1>
+  <p class="text-secondary">Import teacher records and their subject/class assignments from the institution's Excel roster.</p>
+  <div class="card mb-4"><div class="card-body">
+    <h2 class="h5">Import Teachers from Excel</h2>
+    <p class="text-secondary">Upload the official teacher roster. One row represents one teacher-subject-class assignment. A teacher repeated across multiple rows is linked to each assignment.</p>
+    <a class="btn btn-outline-primary mb-3" href="{{ url_for('admin_teacher_template') }}">Download Excel Template</a>
+    <form method="post" action="{{ url_for('admin_import_teachers') }}" enctype="multipart/form-data" class="row g-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-md-8"><label class="form-label" for="excel_file">Teachers Excel (.xlsx)</label><input class="form-control" type="file" id="excel_file" name="excel_file" accept=".xlsx" required></div>
+      <div class="col-md-4 d-flex align-items-end"><button class="btn btn-primary">Validate & Import Teachers</button></div>
+    </form>
+    <div class="form-text mt-2">Maximum 2 MB and 500 rows. New teacher accounts receive randomly generated temporary passwords shown once after import.</div>
+  </div></div>
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h2 class="h5 mb-1">User Directory</h2>
+          <p class="text-secondary small mb-0">Search and filter registered student, teacher and admin accounts.</p>
+        </div>
+        <span class="badge bg-secondary">{{ result_count }} result{{ '' if result_count == 1 else 's' }}</span>
+      </div>
+      <form method="get" action="{{ url_for('admin_users') }}" class="row g-3 align-items-end">
+        <div class="col-12 col-lg-5">
+          <label class="form-label" for="user-search">Search users</label>
+          <input class="form-control" type="search" id="user-search" name="q" value="{{ search }}" placeholder="Username, email or User ID">
+        </div>
+        <div class="col-6 col-lg-3">
+          <label class="form-label" for="user-role">Role</label>
+          <select class="form-select" id="user-role" name="role">
+            <option value="all" {{ 'selected' if role_filter == 'all' else '' }}>All roles</option>
+            <option value="student" {{ 'selected' if role_filter == 'student' else '' }}>Student</option>
+            <option value="teacher" {{ 'selected' if role_filter == 'teacher' else '' }}>Teacher</option>
+            <option value="admin" {{ 'selected' if role_filter == 'admin' else '' }}>Admin</option>
+          </select>
+        </div>
+        <div class="col-6 col-lg-2">
+          <label class="form-label" for="user-status">Status</label>
+          <select class="form-select" id="user-status" name="status">
+            <option value="all" {{ 'selected' if status_filter == 'all' else '' }}>All statuses</option>
+            <option value="active" {{ 'selected' if status_filter == 'active' else '' }}>Active</option>
+            <option value="inactive" {{ 'selected' if status_filter == 'inactive' else '' }}>Inactive</option>
+          </select>
+        </div>
+        <div class="col-12 col-lg-2 d-flex gap-2">
+          <button class="btn btn-primary flex-grow-1" type="submit">Filter</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('admin_users') }}" title="Clear filters" aria-label="Clear filters">Reset</a>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
+    <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+    <tbody>{% for user in users %}<tr><td>{{ user.user_id }}</td><td>{{ user.username }}</td><td>{{ user.email }}</td><td>{{ user.role|title }}</td><td><span class="badge {{ 'bg-success' if user.is_active else 'bg-secondary' }}">{{ 'Active' if user.is_active else 'Inactive' }}</span></td><td><form method="post" action="{{ url_for('admin_toggle_user', user_id=user.user_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ 'Deactivate' if user.is_active else 'Activate' }}</button></form></td></tr>{% else %}<tr><td colspan="6" class="text-center py-4 text-secondary">No users match the selected filters.</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+</div>
+{% endblock %}

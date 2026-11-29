@@ -1,0 +1,2 @@
+MySQL Error 3065 fix: teacher_student_roster first SELECT now includes c.semester and c.section, which are referenced by ORDER BY.
+This is a read-only query change. No database schema or records are changed.

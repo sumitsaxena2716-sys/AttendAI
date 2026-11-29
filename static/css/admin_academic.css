@@ -1,0 +1,55 @@
+.academic-admin .card{border:1px solid var(--bs-border-color);border-radius:1rem;box-shadow:0 8px 24px rgba(15,23,42,.04)}
+.academic-admin .card-body{padding:1.25rem}
+.academic-tabs{gap:.25rem;overflow-x:auto;flex-wrap:nowrap}
+.academic-tabs .nav-link{white-space:nowrap;font-weight:600}
+.academic-admin .table{font-size:.9rem}
+.academic-admin .table thead th{white-space:nowrap;color:var(--bs-secondary-color);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
+.academic-admin form .form-label{font-size:.88rem;font-weight:600}
+
+
+/* Academic tables: high-contrast headings on AttendAI's dark workspace. */
+.academic-admin .academic-data-table {
+  --academic-table-border: rgba(148, 163, 184, .18);
+  color: var(--bs-body-color);
+  margin-bottom: 0;
+  vertical-align: middle;
+}
+.academic-admin .academic-data-table thead th {
+  color: #e2edf8 !important;
+  background: rgba(22, 43, 61, .82);
+  border-bottom: 1px solid rgba(103, 183, 207, .38);
+  border-top: 1px solid rgba(103, 183, 207, .16);
+  font-size: .76rem;
+  font-weight: 750;
+  letter-spacing: .055em;
+  line-height: 1.35;
+  padding: .9rem .85rem;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.academic-admin .academic-data-table tbody td {
+  border-color: var(--academic-table-border);
+  padding: .82rem .85rem;
+  vertical-align: middle;
+}
+.academic-admin .academic-data-table tbody tr:hover > * {
+  background-color: rgba(34, 211, 238, .055);
+}
+.academic-admin .academic-data-table thead th:first-child,
+.academic-admin .academic-data-table tbody td:first-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.academic-admin .academic-data-table thead th:last-child,
+.academic-admin .academic-data-table tbody td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.academic-admin .table-responsive {
+  border-radius: .65rem;
+}
+@media (max-width: 767.98px) {
+  .academic-admin .academic-data-table { min-width: 680px; }
+  .academic-admin .academic-data-table thead th,
+  .academic-admin .academic-data-table tbody td { padding: .7rem .65rem; }
+}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Session OTP - AttendAI{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="card shadow-sm mx-auto" style="max-width:560px">
+    <div class="card-body p-4">
+      <h1 class="h4">Teacher-authorized attendance OTP</h1>
+      <p class="text-secondary">Session #{{ session_id }} · OTP validity: 120 seconds · Maximum failed attempts per student: 5</p>
+      {% if generated_otp %}
+        <div class="alert alert-success" role="status">
+          <div class="small">Share this OTP with enrolled students. It is shown only once here.</div>
+          <div class="display-4 fw-bold text-center" aria-label="Generated one-time password">{{ generated_otp }}</div>
+        </div>
+      {% else %}
+        <p>Generate a new six-digit OTP for this active session. Any previous unused OTP for this session will be invalidated.</p>
+      {% endif %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-primary w-100" type="submit">Generate new OTP</button>
+      </form>
+      <a class="btn btn-link mt-2" href="{{ url_for('teacher_live_attendance') }}">Back to sessions</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

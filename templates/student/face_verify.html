@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Verify Face - AttendAI{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          <a href="{{ url_for('student_verify_otp', verification_method='face') }}" class="small text-decoration-none">← Back to OTP</a>
+          <h1 class="h3 mt-3">Face verification</h1>
+          <p class="text-secondary">OTP verified for attendance session {{ session_id }}. Complete a live face check to mark attendance. The submitted image is processed for matching and is not saved as an image by this page.</p>
+          <div class="alert alert-info small">Use your own registered face. Ensure good lighting, look directly at the camera and keep only one face in the frame. Your OTP/session can expire, so complete verification promptly.</div>
+          <div class="row g-3 align-items-start">
+            <div class="col-md-7">
+              <video id="faceVideo" class="w-100 rounded bg-dark" autoplay playsinline muted style="min-height:240px;object-fit:cover"></video>
+              <canvas id="faceCanvas" class="d-none"></canvas>
+              <p id="cameraStatus" class="small text-secondary mt-2" aria-live="polite">Camera is not active.</p>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-primary" type="button" id="startCamera">Start camera</button>
+                <button class="btn btn-outline-secondary" type="button" id="captureFace" disabled>Capture face</button>
+                <button class="btn btn-outline-secondary" type="button" id="stopCamera" disabled>Stop camera</button>
+              </div>
+            </div>
+            <div class="col-md-5">
+              <form method="post" enctype="multipart/form-data" id="faceForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="face_image" class="form-label">Or upload a current face image</label>
+                <input class="form-control" type="file" name="face_image" id="face_image" accept="image/jpeg,image/png,image/webp" capture="user">
+                <div class="form-text">JPG, PNG or WEBP; max 5 MB. Exactly one visible face is required.</div>
+                <div class="form-check mt-3">
+                  <input class="form-check-input" type="checkbox" id="faceConsent" required>
+                  <label class="form-check-label small" for="faceConsent">I confirm this is my face and consent to biometric processing for attendance verification.</label>
+                </div>
+                <button class="btn btn-primary w-100 mt-3" type="submit">Verify Face and Mark Attendance</button>
+              </form>
+            </div>
+          </div>
+          <ul class="small text-secondary mt-4">
+            <li>Face the camera directly in good lighting.</li>
+            <li>Keep only one face in the frame.</li>
+            <li>Remove sunglasses, masks and face coverings.</li>
+            <li>Use a fresh capture rather than the old registration image.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/face_camera.js') }}" defer></script>
+{% endblock %}

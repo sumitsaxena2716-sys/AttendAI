@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Attendance Session - AttendAI{% endblock %}
+{% block content %}
+<div class="container mt-4 mb-5">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2>Attendance Session</h2>
+      <p class="text-muted mb-0">Generate and manage the attendance QR code and OTP from one page.</p>
+    </div>
+    <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-outline-secondary">← Dashboard</a>
+  </div>
+
+  {% if not active_session %}
+  <div class="row">
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          <h4 class="mb-3">Create Attendance Session</h4>
+          <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="create_session">
+            <div class="mb-3">
+              <label class="form-label" for="subject_id">Subject</label>
+              <select name="subject_id" id="subject_id" class="form-select" required>
+                <option value="">Select Subject</option>
+                {% for item in classes %}
+                <option value="{{ item.subject_id }}">{{ item.subject_code }} - {{ item.subject_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="class_id">Class</label>
+              <select name="class_id" id="class_id" class="form-select" required>
+                <option value="">Select Class</option>
+                {% for item in classes %}
+                <option value="{{ item.class_id }}">{{ item.class_name }} - Sem {{ item.semester }} - Section {{ item.section }} ({{ item.academic_year }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="alert alert-info mb-3">
+              <strong>Session validity:</strong> QR session up to 5 minutes. OTP validity up to 120 seconds.
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Generate QR + OTP</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-5 mt-3 mt-lg-0">
+      <div class="card shadow-sm h-100"><div class="card-body p-4">
+        <h5>How attendance works</h5>
+        <ol class="mb-0">
+          <li class="mb-2">Select the assigned subject and class.</li>
+          <li class="mb-2">Generate the attendance session.</li>
+          <li class="mb-2">QR code and OTP are generated together.</li>
+          <li>Students must verify OTP and QR or Face.</li>
+        </ol>
+      </div></div>
+    </div>
+  </div>
+  {% else %}
+  <div class="alert alert-success">
+    <strong>Active attendance session</strong> · Session ID: {{ active_session.session_id }}
+    <br>{{ active_session.subject_code }} - {{ active_session.subject_name }} · {{ active_session.class_name }} · Semester {{ active_session.semester }} · Section {{ active_session.section }}
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100"><div class="card-body text-center p-4">
+        <h4 class="mb-3">Attendance QR Code</h4>
+        {% if qr_image %}
+        <img src="data:image/png;base64,{{ qr_image }}" alt="Attendance QR Code" class="img-fluid" style="width:280px;max-width:100%;border:8px solid white;box-shadow:0 2px 10px rgba(0,0,0,.15)">
+        {% endif %}
+        <p class="text-muted mt-3 mb-0">Students scan this QR code to verify their attendance session.</p>
+        <small class="text-muted">QR session expiry: {{ active_session.qr_expires_at }}</small>
+      </div></div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100"><div class="card-body p-4 text-center">
+        <h4 class="mb-2">Attendance OTP</h4>
+        {% if generated_otp %}
+        <div class="alert alert-success mt-3" role="status">
+          <div class="small">Share this OTP with students. It is displayed only in this response.</div>
+          <div class="display-3 fw-bold" aria-label="Generated one-time password">{{ generated_otp }}</div>
+          <div>Valid for up to 120 seconds or until the session expires.</div>
+        </div>
+        {% else %}
+        <div class="alert alert-warning mt-3">Generate or refresh the OTP for this active session. Refreshing invalidates the previous OTP.</div>
+        {% endif %}
+        <form method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="refresh_otp">
+          <input type="hidden" name="session_id" value="{{ active_session.session_id }}">
+          <button type="submit" class="btn btn-primary w-100">{% if generated_otp %}Generate New OTP{% else %}Generate Attendance OTP{% endif %}</button>
+        </form>
+        <p class="text-muted small mt-3 mb-0">Generating a new OTP does not change the QR code or session ID.</p>
+      </div></div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

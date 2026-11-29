@@ -1,185 +1,20 @@
 {% extends "base.html" %}
-
-{% block title %}Student Dashboard - AttendAI{% endblock %}
-
+{% block title %}Student Workspace · AttendAI{% endblock %}
 {% block content %}
-
-<div class="container-fluid py-4">
-
-    <!-- Header -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="fw-bold mb-1">Student Dashboard</h2>
-            <p class="text-muted mb-0">
-                Welcome back to AttendAI
-            </p>
-        </div>
-
-        <a href="{{ url_for('logout') }}" class="btn btn-outline-danger">
-            Logout
-        </a>
-    </div>
-
-
-    <!-- Student Information -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-
-            <h4 class="fw-bold mb-2">
-                {{ student.full_name if student else session.get("email") }}
-            </h4>
-
-            <p class="text-muted mb-1">
-                Roll Number:
-                {{ student.roll_number if student else "Not available" }}
-            </p>
-
-            <p class="text-muted mb-0">
-                Role: Student
-            </p>
-
-        </div>
-    </div>
-
-
-    <!-- Attendance Statistics -->
-    <div class="row g-4 mb-4">
-
-        <div class="col-md-3">
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">Attendance</h6>
-
-                    <h2 class="fw-bold">
-                        {{ attendance_percentage if attendance_percentage is not none else "--" }}{% if attendance_percentage is not none %}%{% endif %}
-                    </h2>
-
-                    <small class="text-muted">
-                        Overall attendance
-                    </small>
-                </div>
-            </div>
-        </div>
-
-
-        <div class="col-md-3">
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">Present</h6>
-
-                    <h2 class="fw-bold">
-                        {{ present_count if present_count is not none else "--" }}
-                    </h2>
-
-                    <small class="text-muted">
-                        Classes attended
-                    </small>
-                </div>
-            </div>
-        </div>
-
-
-        <div class="col-md-3">
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">Absent</h6>
-
-                    <h2 class="fw-bold">
-                        {{ absent_count if absent_count is not none else "--" }}
-                    </h2>
-
-                    <small class="text-muted">
-                        Classes missed
-                    </small>
-                </div>
-            </div>
-        </div>
-
-
-        <div class="col-md-3">
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">AI Risk Score</h6>
-
-                    <h2 class="fw-bold">
-                        {{ risk_score if risk_score is not none else "--" }}
-                    </h2>
-
-                    <small class="text-muted">
-                        ML analysis
-                    </small>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-
-    <!-- Quick Actions -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-
-            <h4 class="fw-bold mb-3">
-                Quick Actions
-            </h4>
-
-            <div class="row g-3">
-
-                <div class="col-md-4">
-                    <a href="{{ url_for('student_attendance') }}"
-                       class="btn btn-primary w-100 py-3">
-                        View Attendance
-                    </a>
-                </div>
-
-                <div class="col-md-4">
-                    <a href="#"
-                       class="btn btn-outline-primary w-100 py-3">
-                        Scan QR
-                    </a>
-                </div>
-
-                <div class="col-md-4">
-                    <a href="{{ url_for('student_profile') }}"
-                       class="btn btn-outline-secondary w-100 py-3">
-                        My Profile
-                    </a>
-                </div>
-
-            </div>
-
-        </div>
-    </div>
-
-
-    <!-- AI Insights -->
-    <div class="card shadow-sm">
-        <div class="card-body">
-
-            <h4 class="fw-bold mb-3">
-                AI Insights
-            </h4>
-
-            {% if ai_insights %}
-
-                {% for insight in ai_insights %}
-                    <div class="alert alert-info mb-2">
-                        {{ insight }}
-                    </div>
-                {% endfor %}
-
-            {% else %}
-
-                <div class="alert alert-secondary mb-0">
-                    AI insights will appear here once enough attendance
-                    data is available for analysis.
-                </div>
-
-            {% endif %}
-
-        </div>
-    </div>
-
-</div>
-
+<section class="page-heading"><div><span class="eyebrow">STUDENT WORKSPACE</span><h1>Welcome, {{ student.full_name if student else session.get('email') }}</h1><p>Your attendance overview and verification shortcuts, all in one place.</p></div><a class="btn btn-primary" href="{{ url_for('student_scan') }}"><i class="bi bi-qr-code-scan me-2"></i>Scan attendance QR</a></section>
+<section class="identity-strip card mb-4"><div class="identity-avatar student"><i class="bi bi-mortarboard"></i></div><div class="identity-copy"><strong>{{ student.full_name if student else session.get('email') }}</strong><span>Roll number: {{ student.roll_number if student and student.roll_number else 'Not available' }} · Student account</span></div><a class="btn btn-outline-secondary btn-sm ms-auto" href="{{ url_for('student_profile') }}">View profile <i class="bi bi-arrow-up-right ms-1"></i></a></section>
+<section class="metric-grid student-metrics" aria-label="Attendance summary">
+ <article class="metric-card"><span class="metric-icon cyan"><i class="bi bi-percent"></i></span><span class="metric-label">Overall attendance</span><strong>{{ attendance_percentage if attendance_percentage is not none else '--' }}{% if attendance_percentage is not none %}%{% endif %}</strong><small>Across recorded classes</small></article>
+ <article class="metric-card"><span class="metric-icon green"><i class="bi bi-check2-circle"></i></span><span class="metric-label">Present</span><strong>{{ present_count if present_count is not none else '--' }}</strong><small>Classes attended</small></article>
+ <article class="metric-card"><span class="metric-icon amber"><i class="bi bi-calendar2-x"></i></span><span class="metric-label">Absent</span><strong>{{ absent_count if absent_count is not none else '--' }}</strong><small>Classes missed</small></article>
+ <article class="metric-card"><span class="metric-icon violet"><i class="bi bi-shield-check"></i></span><span class="metric-label">Attendance risk</span><strong class="metric-word">{{ risk_score if risk_score is not none else 'N/A' }}</strong><small>Rule-based indicator</small></article>
+</section>
+<section class="section-heading"><div><span class="eyebrow">STUDENT TOOLS</span><h2>Quick actions</h2><p>Access your attendance and verification options.</p></div></section>
+<section class="action-grid student-actions">
+ <a class="action-card" href="{{ url_for('student_scan') }}"><span class="action-icon cyan"><i class="bi bi-qr-code-scan"></i></span><span><strong>Scan QR code</strong><small>Verify an active classroom session</small></span><i class="bi bi-arrow-up-right action-arrow"></i></a>
+ <a class="action-card" href="{{ url_for('student_verify_otp') }}"><span class="action-icon green"><i class="bi bi-key"></i></span><span><strong>Use teacher OTP</strong><small>Enter the six-digit code shared by your teacher</small></span><i class="bi bi-arrow-up-right action-arrow"></i></a>
+ <a class="action-card" href="{{ url_for('student_attendance') }}"><span class="action-icon violet"><i class="bi bi-calendar2-check"></i></span><span><strong>My attendance</strong><small>Review subject-wise and recent records</small></span><i class="bi bi-arrow-up-right action-arrow"></i></a>
+ <a class="action-card" href="{{ url_for('student_profile') }}"><span class="action-icon amber"><i class="bi bi-person-circle"></i></span><span><strong>My profile</strong><small>View your registered account details</small></span><i class="bi bi-arrow-up-right action-arrow"></i></a>
+</section>
+<section class="surface-panel mt-4"><div class="panel-title"><div><span class="eyebrow">PERSONAL INSIGHTS</span><h2>Attendance guidance</h2></div></div>{% if ai_insights %}{% for insight in ai_insights %}<div class="alert alert-info mb-2">{{ insight }}</div>{% endfor %}{% else %}<div class="insight-note"><i class="bi bi-lightbulb"></i><span>Personal insights will appear when enough attendance history is available. Your current attendance records remain accessible in My Attendance.</span></div>{% endif %}</section>
 {% endblock %}

@@ -4,19 +4,18 @@ from config import Config
 
 
 def get_db_connection():
+    if not Config.MYSQL_PASSWORD:
+        return None
     try:
-        connection = mysql.connector.connect(
+        return mysql.connector.connect(
             host=Config.MYSQL_HOST,
             port=Config.MYSQL_PORT,
             user=Config.MYSQL_USER,
             password=Config.MYSQL_PASSWORD,
-            database=Config.MYSQL_DATABASE
+            database=Config.MYSQL_DATABASE,
+            connection_timeout=5,
+            autocommit=False,
         )
-
-        if connection.is_connected():
-            return connection
-
-    except Error as e:
-        print(f"Database connection error: {e}")
-
-    return None
+    except Error:
+        # Never expose connection details or credentials to the browser/log output.
+        return None
