@@ -42,3 +42,13 @@ The tests use synthetic in-memory rows only; they do not claim production accura
 - No live MySQL query execution was performed here.
 - No predictive accuracy or model score is claimed.
 - Anomaly thresholds are initial transparent heuristics and should be reviewed with institutional policy before operational use.
+
+
+## Admin low-attendance watchlist integration
+
+The admin dashboard now includes a read-only low-attendance watchlist. It calculates
+attendance from each student's enrolled class/subject sessions, requires at least
+five sessions before listing a student, and flags rates below 75%. It is a review
+aid and does not change attendance records. Administrators can export the same
+watchlist as a CSV from `/admin/reports/low-attendance.csv`. No database migration
+is required.

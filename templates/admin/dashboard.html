@@ -63,6 +63,34 @@
       {% else %}<tr><td colspan="5"><div class="admin-empty-state compact"><i class="bi bi-calendar2-x"></i><strong>No attendance sessions found</strong><span>Newly created sessions will appear here.</span></div></td></tr>{% endfor %}
     </tbody></table></div>
   </section>
+  <section class="admin-panel admin-recent-panel low-attendance-panel">
+    <div class="admin-panel-heading">
+      <div><h2><i class="bi bi-exclamation-triangle text-warning"></i> Low attendance watchlist</h2>
+        <p>Students below 75% attendance · minimum 5 recorded class sessions</p></div>
+      <a class="admin-text-link" href="{{ url_for('export_low_attendance_csv') }}">
+        <i class="bi bi-file-earmark-spreadsheet"></i> Export CSV
+      </a>
+    </div>
+    <div class="table-responsive">
+      <table class="table admin-data-table align-middle mb-0">
+        <thead><tr><th>Student</th><th>Course / Class</th><th>Attended</th><th>Missed</th><th>Attendance</th></tr></thead>
+        <tbody>
+        {% for item in low_attendance_students %}
+          <tr>
+            <td><strong>{{ item.full_name }}</strong><small>{{ item.roll_number }}</small></td>
+            <td>{{ item.course or '—' }}<small>Sem {{ item.semester or '—' }} · {{ item.section or '—' }}</small></td>
+            <td>{{ item.attended_sessions }} / {{ item.total_sessions }}</td>
+            <td>{{ item.missed_sessions }}</td>
+            <td><span class="session-status status-{{ 'expired' if item.attendance_rate < 65 else 'active' }}">{{ item.attendance_rate }}%</span></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5"><div class="admin-empty-state compact"><i class="bi bi-check2-circle"></i><strong>No low-attendance students found</strong><span>Students with at least five sessions and attendance below 75% will appear here.</span></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <div class="admin-dashboard-footer"><span><i class="bi bi-database-check"></i> Analytics sourced from AttendAI database records</span><a href="{{ url_for('admin_users') }}">User management <i class="bi bi-arrow-right"></i></a> <span class="mx-2">·</span><a href="{{ url_for('admin_academic_management') }}">Academic management <i class="bi bi-arrow-right"></i></a></div>
 </div>
 {% endblock %}

@@ -1,4 +1,5 @@
 import base64
+import csv
 import io
 import json
 import logging
@@ -1692,6 +1693,32 @@ def teacher_generate_otp(session_id):
     finally:
         close_db(cursor, db)
 
+def _finalize_expired_teacher_sessions(cursor, teacher_id):
+    """Finalize sessions after the 5-minute QR window when teacher workspace is accessed."""
+    cursor.execute(
+        """SELECT session_id FROM attendance_sessions
+           WHERE teacher_id=%s AND session_status IN ('active','expired') AND qr_expires_at<=NOW()
+           ORDER BY session_id""", (teacher_id,)
+    )
+    expired = [int(row["session_id"]) for row in cursor.fetchall()]
+    for sid in expired:
+        cursor.execute(
+            """UPDATE attendance_sessions SET session_status='completed', end_time=COALESCE(end_time,CURTIME())
+               WHERE session_id=%s AND teacher_id=%s AND session_status IN ('active','expired') AND qr_expires_at<=NOW()""",
+            (sid, teacher_id),
+        )
+        if cursor.rowcount:
+            cursor.execute(
+                """INSERT IGNORE INTO attendance_records
+                   (session_id,student_id,attendance_status,qr_verified,face_verified)
+                   SELECT %s,e.student_id,'absent',FALSE,FALSE FROM enrollments e
+                   JOIN attendance_sessions ats ON ats.class_id=e.class_id AND ats.subject_id=e.subject_id
+                   LEFT JOIN attendance_records ar ON ar.session_id=%s AND ar.student_id=e.student_id
+                   WHERE ats.session_id=%s AND ar.attendance_id IS NULL""", (sid,sid,sid)
+            )
+    return len(expired)
+
+
 @app.route("/teacher/live-attendance")
 @login_required("teacher")
 def teacher_live_attendance():
@@ -1700,6 +1727,9 @@ def teacher_live_attendance():
         db = db_or_error()
         cursor = db.cursor(dictionary=True)
         tid = teacher_id_for(session["user_id"], cursor)
+        finalized_count = _finalize_expired_teacher_sessions(cursor, tid)
+        if finalized_count:
+            db.commit()
         cursor.execute(
             """SELECT ats.session_id,
           CASE WHEN ats.session_status='active' AND ats.qr_expires_at<=NOW() THEN 'expired' ELSE ats.session_status END AS session_status,
@@ -1715,6 +1745,129 @@ def teacher_live_attendance():
     except RuntimeError:
         flash("Database unavailable.", "danger")
         return redirect(url_for("teacher_dashboard"))
+    finally:
+        close_db(cursor, db)
+
+
+@app.route("/teacher/sessions/finalize-expired", methods=["POST"])
+@login_required("teacher")
+def teacher_finalize_expired_sessions():
+    """Polling endpoint: closes expired sessions and inserts absent records."""
+    db = cursor = None
+    try:
+        db = db_or_error(); cursor = db.cursor(dictionary=True)
+        tid = teacher_id_for(session["user_id"], cursor)
+        count = _finalize_expired_teacher_sessions(cursor, tid)
+        db.commit()
+        return jsonify(success=True, finalized=count)
+    except Exception:
+        if db: db.rollback()
+        logger.exception("Expired session finalization poll failed")
+        return jsonify(success=False, error="Unable to finalize expired sessions."), 500
+    finally:
+        close_db(cursor, db)
+
+
+@app.route("/teacher/session/<int:session_id>/corrections")
+@login_required("teacher")
+def teacher_session_corrections(session_id):
+    db = cursor = None
+    try:
+        db = db_or_error(); cursor = db.cursor(dictionary=True)
+        tid = teacher_id_for(session["user_id"], cursor)
+        cursor.execute(
+            """SELECT ats.session_id, sub.subject_name, c.class_name, c.semester, c.section, ats.session_date
+               FROM attendance_sessions ats JOIN subjects sub ON sub.subject_id=ats.subject_id
+               JOIN class_sections c ON c.class_id=ats.class_id
+               WHERE ats.session_id=%s AND ats.teacher_id=%s LIMIT 1""", (session_id, tid)
+        )
+        sess = cursor.fetchone()
+        if not sess: abort(404)
+        cursor.execute(
+            """SELECT s.student_id,s.roll_number,s.full_name,COALESCE(ar.attendance_status,'absent') attendance_status
+               FROM enrollments e JOIN students s ON s.student_id=e.student_id
+               LEFT JOIN attendance_records ar ON ar.student_id=s.student_id AND ar.session_id=%s
+               WHERE e.class_id=(SELECT class_id FROM attendance_sessions WHERE session_id=%s)
+                 AND e.subject_id=(SELECT subject_id FROM attendance_sessions WHERE session_id=%s)
+               ORDER BY s.roll_number""", (session_id,session_id,session_id)
+        )
+        return render_template("teacher/attendance_corrections.html", session_info=sess, students=cursor.fetchall())
+    except RuntimeError:
+        flash("Database unavailable.", "danger"); return redirect(url_for("teacher_live_attendance"))
+    finally:
+        close_db(cursor, db)
+
+
+@app.route("/teacher/session/<int:session_id>/attendance.xlsx")
+@login_required("teacher")
+def teacher_session_attendance_export(session_id):
+    """Download one teacher-owned session attendance with status color coding."""
+    db = cursor = None
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment
+
+        db = db_or_error()
+        cursor = db.cursor(dictionary=True)
+        tid = teacher_id_for(session["user_id"], cursor)
+        cursor.execute(
+            """SELECT ats.session_id, ats.session_date, sub.subject_code, sub.subject_name,
+                      c.class_name, c.semester, c.section
+               FROM attendance_sessions ats
+               JOIN subjects sub ON sub.subject_id=ats.subject_id
+               JOIN class_sections c ON c.class_id=ats.class_id
+               WHERE ats.session_id=%s AND ats.teacher_id=%s LIMIT 1""",
+            (session_id, tid),
+        )
+        sess = cursor.fetchone()
+        if not sess:
+            abort(404)
+        cursor.execute(
+            """SELECT s.roll_number, s.full_name, u.email,
+                      COALESCE(ar.attendance_status, 'absent') AS attendance_status,
+                      ar.marked_at, ar.qr_verified, ar.face_verified
+               FROM enrollments e
+               JOIN students s ON s.student_id=e.student_id
+               JOIN users u ON u.user_id=s.user_id
+               LEFT JOIN attendance_records ar ON ar.student_id=s.student_id AND ar.session_id=%s
+               WHERE e.class_id=(SELECT class_id FROM attendance_sessions WHERE session_id=%s)
+                 AND e.subject_id=(SELECT subject_id FROM attendance_sessions WHERE session_id=%s)
+               ORDER BY s.roll_number""",
+            (session_id, session_id, session_id),
+        )
+        rows = cursor.fetchall()
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Attendance"
+        ws.append(["Roll Number", "Student Name", "Email", "Attendance Status", "Marked At", "QR Verified", "Face Verified"])
+        for row in rows:
+            ws.append([row["roll_number"], row["full_name"], row["email"], row["attendance_status"].title(), row["marked_at"].strftime("%Y-%m-%d %H:%M:%S") if row.get("marked_at") else "—", "Yes" if row.get("qr_verified") else "No", "Yes" if row.get("face_verified") else "No"])
+            cell = ws.cell(ws.max_row, 4)
+            status = (row.get("attendance_status") or "").lower()
+            color = {"present":"C6EFCE", "late":"FFEB9C", "absent":"FFC7CE", "rejected":"D9D9D9", "teacher_approved":"BDD7EE"}.get(status, "FFFFFF")
+            cell.fill = PatternFill("solid", fgColor=color)
+            cell.font = Font(bold=True, color="333333")
+        for cell in ws[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="243B53")
+            cell.alignment = Alignment(horizontal="center")
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
+        for col in ws.columns:
+            width = max(len(str(c.value or "")) for c in col) + 2
+            ws.column_dimensions[col[0].column_letter].width = min(max(width, 12), 36)
+        output = io.BytesIO(); wb.save(output); output.seek(0)
+        safe_date = str(sess["session_date"])
+        filename = f"AttendAI_Attendance_{session_id}_{safe_date}.xlsx"
+        return send_file(output, as_attachment=True, download_name=filename,
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    except RuntimeError:
+        flash("Database unavailable.", "danger")
+        return redirect(url_for("teacher_live_attendance"))
+    except Exception:
+        logger.exception("Attendance Excel export failed for session_id=%s", session_id)
+        flash("Attendance Excel export failed.", "danger")
+        return redirect(url_for("teacher_live_attendance"))
     finally:
         close_db(cursor, db)
 
@@ -1737,18 +1890,99 @@ def teacher_reports():
             (tid,),
         )
         reports = cursor.fetchall()
+        cursor.execute(
+            """SELECT DISTINCT st.student_id, st.roll_number, st.full_name
+               FROM students st
+               JOIN enrollments e ON e.student_id=st.student_id
+               JOIN teacher_subject_assignments tsa
+                 ON tsa.class_id=e.class_id AND tsa.subject_id=e.subject_id
+               WHERE tsa.teacher_id=%s
+               ORDER BY st.full_name""",
+            (tid,),
+        )
+        managed_students = cursor.fetchall()
+        cursor.execute(
+            """SELECT ats.session_date AS report_date, COUNT(ar.attendance_id) AS total_records,
+                      COALESCE(SUM(ar.attendance_status IN ('present','late','teacher_approved')),0) AS attended,
+                      COALESCE(SUM(ar.attendance_status='absent'),0) AS absent
+               FROM attendance_sessions ats LEFT JOIN attendance_records ar ON ar.session_id=ats.session_id
+               WHERE ats.teacher_id=%s GROUP BY ats.session_date ORDER BY ats.session_date DESC LIMIT 90""", (tid,)
+        )
+        daily_reports = cursor.fetchall()
+        cursor.execute(
+            """SELECT YEAR(ats.session_date) AS report_year,
+                      MONTH(ats.session_date) AS report_month_number,
+                      COUNT(ar.attendance_id) AS total_records,
+                      COALESCE(SUM(ar.attendance_status IN ('present','late','teacher_approved')),0) AS attended,
+                      COALESCE(SUM(ar.attendance_status='absent'),0) AS absent
+               FROM attendance_sessions ats LEFT JOIN attendance_records ar ON ar.session_id=ats.session_id
+               WHERE ats.teacher_id=%s
+               GROUP BY YEAR(ats.session_date), MONTH(ats.session_date)
+               ORDER BY report_year DESC, report_month_number DESC""", (tid,)
+        )
+        monthly_reports = cursor.fetchall()
+        from calendar import month_abbr
+        for row in monthly_reports:
+            row["report_month"] = f"{month_abbr[int(row['report_month_number'])]} {int(row['report_year'])}"
         for row in reports:
             row["attendance_rate"] = (
                 round(row["present_records"] * 100 / row["total_records"], 2)
                 if row["total_records"]
                 else 0
             )
-        return render_template("teacher/reports.html", reports=reports)
+        return render_template("teacher/reports.html", reports=reports, managed_students=managed_students, daily_reports=daily_reports, monthly_reports=monthly_reports)
     except RuntimeError:
         flash("Database unavailable.", "danger")
         return redirect(url_for("teacher_dashboard"))
     finally:
         close_db(cursor, db)
+
+
+@app.route("/teacher/session/<int:session_id>/student/<int:student_id>/correct", methods=["POST"])
+@login_required("teacher")
+def teacher_correct_attendance(session_id, student_id):
+    """Teacher correction after session lock; requires a reason and writes audit history."""
+    status = request.form.get("attendance_status", "").strip().lower()
+    reason = request.form.get("reason", "").strip()
+    allowed = {"present", "late", "absent", "teacher_approved", "rejected"}
+    if status not in allowed or len(reason) < 8 or len(reason) > 500:
+        flash("Choose a valid status and enter a correction reason (8–500 characters).", "danger")
+        return redirect(url_for("teacher_live_attendance"))
+    db = cursor = None
+    try:
+        db = db_or_error(); cursor = db.cursor(dictionary=True)
+        tid = teacher_id_for(session["user_id"], cursor)
+        cursor.execute(
+            """SELECT ats.session_id, ats.session_status
+               FROM attendance_sessions ats
+               JOIN teacher_subject_assignments tsa ON tsa.teacher_id=ats.teacher_id
+                 AND tsa.class_id=ats.class_id AND tsa.subject_id=ats.subject_id
+               JOIN enrollments e ON e.class_id=ats.class_id AND e.subject_id=ats.subject_id
+               WHERE ats.session_id=%s AND ats.teacher_id=%s AND e.student_id=%s
+               LIMIT 1
+               FOR UPDATE""", (session_id, tid, student_id)
+        )
+        session_record = cursor.fetchone()
+        if not session_record:
+            abort(404)
+        if session_record["session_status"] != "completed":
+            flash("Attendance can only be corrected after session completion.", "warning")
+            return redirect(url_for("teacher_live_attendance"))
+        cursor.execute(
+            """INSERT INTO attendance_records (session_id,student_id,attendance_status,qr_verified,face_verified)
+               VALUES (%s,%s,%s,FALSE,FALSE)
+               ON DUPLICATE KEY UPDATE attendance_status=VALUES(attendance_status), marked_at=CURRENT_TIMESTAMP""",
+            (session_id, student_id, status)
+        )
+        write_audit_log(cursor, session["user_id"], "teacher.attendance_corrected", "attendance", f"{session_id}:{student_id}", {"status":status,"reason":reason})
+        db.commit(); flash("Attendance correction saved and audit logged.", "success")
+    except Exception:
+        if db: db.rollback()
+        logger.exception("Attendance correction failed session=%s student=%s", session_id, student_id)
+        flash("Attendance correction failed.", "danger")
+    finally:
+        close_db(cursor, db)
+    return redirect(url_for("teacher_live_attendance"))
 
 
 @app.route("/teacher/session/<int:session_id>/complete", methods=["POST"])
@@ -2025,6 +2259,92 @@ def admin_attendance_backfill_session(session_id):
         close_db(cursor, db)
 
 
+def _fetch_low_attendance_students(cursor, threshold=75.0, limit=20):
+    """Read-only attendance watchlist based on enrolled subject/class sessions."""
+    cursor.execute(
+        """
+        SELECT s.student_id, s.roll_number, s.full_name, s.course,
+               s.semester, s.section,
+               COUNT(DISTINCT ats.session_id) AS total_sessions,
+               COUNT(DISTINCT CASE
+                   WHEN ar.attendance_status IN ('present', 'late')
+                   THEN ats.session_id END) AS attended_sessions
+        FROM students s
+        JOIN enrollments e ON e.student_id = s.student_id
+        JOIN attendance_sessions ats
+          ON ats.class_id = e.class_id AND ats.subject_id = e.subject_id
+        LEFT JOIN attendance_records ar
+          ON ar.session_id = ats.session_id AND ar.student_id = s.student_id
+        JOIN users u ON u.user_id = s.user_id AND u.is_active = 1
+        GROUP BY s.student_id, s.roll_number, s.full_name, s.course,
+                 s.semester, s.section
+        HAVING COUNT(DISTINCT ats.session_id) >= 5
+           AND (COUNT(DISTINCT CASE
+               WHEN ar.attendance_status IN ('present', 'late')
+               THEN ats.session_id END) * 100.0
+               / COUNT(DISTINCT ats.session_id)) < %s
+        ORDER BY (COUNT(DISTINCT CASE
+            WHEN ar.attendance_status IN ('present', 'late')
+            THEN ats.session_id END) * 100.0
+            / COUNT(DISTINCT ats.session_id)) ASC,
+            s.full_name ASC
+        LIMIT %s
+        """,
+        (float(threshold), int(limit)),
+    )
+    rows = cursor.fetchall()
+    for row in rows:
+        total = int(row.get("total_sessions") or 0)
+        attended = int(row.get("attended_sessions") or 0)
+        row["attendance_rate"] = round(attended * 100.0 / total, 1) if total else 0.0
+        row["missed_sessions"] = max(0, total - attended)
+    return rows
+
+
+@app.route("/admin/reports/low-attendance.csv")
+@login_required("admin")
+def export_low_attendance_csv():
+    """Export the read-only low-attendance watchlist for authorized administrators."""
+    db = cursor = None
+    try:
+        db = db_or_error()
+        cursor = db.cursor(dictionary=True)
+        rows = _fetch_low_attendance_students(cursor, threshold=75.0, limit=10000)
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "Roll Number", "Student Name", "Course", "Semester", "Section",
+            "Total Sessions", "Attended Sessions", "Missed Sessions", "Attendance %",
+        ])
+        for row in rows:
+            # Prefix formula-like values to prevent spreadsheet formula injection.
+            values = [
+                row.get("roll_number", ""), row.get("full_name", ""),
+                row.get("course", ""), row.get("semester", ""),
+                row.get("section", ""), row.get("total_sessions", 0),
+                row.get("attended_sessions", 0), row.get("missed_sessions", 0),
+                row.get("attendance_rate", 0),
+            ]
+            writer.writerow([
+                ("'" + str(value)) if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value
+                for value in values
+            ])
+        payload = io.BytesIO(output.getvalue().encode("utf-8-sig"))
+        return send_file(
+            payload, mimetype="text/csv", as_attachment=True,
+            download_name="attendai_low_attendance_report.csv",
+        )
+    except RuntimeError:
+        flash("Database unavailable. Please try again.", "danger")
+        return redirect(url_for("admin_dashboard"))
+    except Exception:
+        logger.exception("Low attendance CSV export failed")
+        flash("Low attendance report could not be exported.", "danger")
+        return redirect(url_for("admin_dashboard"))
+    finally:
+        close_db(cursor, db)
+
+
 @app.route("/admin/dashboard")
 @login_required("admin")
 def admin_dashboard():
@@ -2143,6 +2463,8 @@ def admin_dashboard():
             if item.get("start_time"):
                 item["start_time_label"] = str(item["start_time"])
 
+        low_attendance_students = _fetch_low_attendance_students(cursor, threshold=75.0, limit=10)
+
         return render_template(
             "admin/dashboard.html",
             counts=counts,
@@ -2154,6 +2476,7 @@ def admin_dashboard():
             status_counts=status_counts,
             subjects=subjects,
             recent_sessions=recent_sessions,
+            low_attendance_students=low_attendance_students,
         )
     except RuntimeError:
         flash("Database unavailable.", "danger")
@@ -2447,6 +2770,295 @@ def admin_import_teachers():
         logger.exception("Teacher roster import failed")
         flash("Teacher import failed. No changes were saved.", "danger")
         return redirect(url_for("admin_users"))
+
+
+def _issue_temporary_password(cursor, user_id):
+    """Set a one-time temporary password; never expose or retrieve stored hashes."""
+    temporary_password = secrets.token_urlsafe(12)
+    cursor.execute(
+        "UPDATE users SET password_hash=%s, must_change_password=TRUE WHERE user_id=%s AND is_active=TRUE",
+        (generate_password_hash(temporary_password), user_id),
+    )
+    if cursor.rowcount != 1:
+        raise ValueError("Active account not found.")
+    return temporary_password
+
+
+@app.route("/admin/users/<int:user_id>/reset-password", methods=["POST"])
+@login_required("admin")
+def admin_reset_user_password(user_id):
+    """Admin can issue a one-time temporary password for any active non-self account."""
+    if user_id == session.get("user_id"):
+        flash("Use Change Password to update your own password.", "warning")
+        return redirect(url_for("admin_users"))
+    db = cursor = None
+    try:
+        db = db_or_error()
+        cursor = db.cursor(dictionary=True)
+        cursor.execute("SELECT user_id,role,is_active FROM users WHERE user_id=%s", (user_id,))
+        target = cursor.fetchone()
+        if not target or not target["is_active"]:
+            flash("Active user account not found.", "warning")
+            return redirect(url_for("admin_users"))
+        temporary_password = _issue_temporary_password(cursor, user_id)
+        write_audit_log(cursor, session["user_id"], "admin.password_reset",
+                        "user", user_id, {"target_role": target["role"]})
+        db.commit()
+        return render_template("admin/password_reset_result.html",
+                               username=str(user_id), temporary_password=temporary_password,
+                               back_url=url_for("admin_users"))
+    except Exception:
+        if db: db.rollback()
+        logger.exception("Admin password reset failed")
+        flash("Password reset failed. No change was saved.", "danger")
+        return redirect(url_for("admin_users"))
+    finally:
+        close_db(cursor, db)
+
+
+@app.route("/teacher/students/<int:student_id>/reset-password", methods=["POST"])
+@login_required("teacher")
+def teacher_reset_student_password(student_id):
+    """Teacher may reset only students enrolled in a class/subject taught by them."""
+    db = cursor = None
+    try:
+        db = db_or_error()
+        cursor = db.cursor(dictionary=True)
+        tid = teacher_id_for(session["user_id"], cursor)
+        cursor.execute(
+            """SELECT st.user_id, st.full_name
+               FROM students st
+               JOIN enrollments e ON e.student_id=st.student_id
+               JOIN teacher_subject_assignments tsa
+                 ON tsa.class_id=e.class_id AND tsa.subject_id=e.subject_id
+               WHERE st.student_id=%s AND tsa.teacher_id=%s
+               LIMIT 1""",
+            (student_id, tid),
+        )
+        target = cursor.fetchone()
+        if not target:
+            abort(403)
+        temporary_password = _issue_temporary_password(cursor, target["user_id"])
+        write_audit_log(cursor, session["user_id"], "teacher.student_password_reset",
+                        "student", student_id, {})
+        db.commit()
+        return render_template("admin/password_reset_result.html",
+                               username=target["full_name"], temporary_password=temporary_password,
+                               back_url=url_for("teacher_reports"))
+    except Exception:
+        if db: db.rollback()
+        logger.exception("Teacher student password reset failed")
+        flash("Password reset failed. Check that this student belongs to your assigned class.", "danger")
+        return redirect(url_for("teacher_reports"))
+    finally:
+        close_db(cursor, db)
+
+
+@app.route("/teacher/reports/export.xlsx")
+@login_required("teacher")
+def teacher_reports_export():
+    """Export polished monthly, student-wise attendance registers grouped by class and subject."""
+    from calendar import month_abbr, month_name, monthrange
+    from collections import defaultdict
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    db = cursor = None
+    try:
+        db = db_or_error()
+        cursor = db.cursor(dictionary=True)
+        tid = teacher_id_for(session["user_id"], cursor)
+        cursor.execute(
+            """SELECT ats.class_id, ats.subject_id, ats.session_date,
+                      c.class_name, c.semester, c.section,
+                      sub.subject_code, sub.subject_name,
+                      st.student_id, st.roll_number, st.full_name,
+                      ar.attendance_status, ar.marked_at
+               FROM attendance_sessions ats
+               JOIN class_sections c ON c.class_id=ats.class_id
+               JOIN subjects sub ON sub.subject_id=ats.subject_id
+               JOIN enrollments e ON e.class_id=ats.class_id AND e.subject_id=ats.subject_id
+               JOIN students st ON st.student_id=e.student_id
+               LEFT JOIN attendance_records ar
+                 ON ar.session_id=ats.session_id AND ar.student_id=st.student_id
+               WHERE ats.teacher_id=%s
+               ORDER BY ats.session_date, c.class_name, c.semester, c.section,
+                        sub.subject_code, st.roll_number, ar.marked_at""",
+            (tid,),
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            flash("No attendance sessions available to export yet.", "info")
+            return redirect(url_for("teacher_reports"))
+
+        # One worksheet per class + subject + month. Missing records stay blank.
+        groups = defaultdict(lambda: {"students": {}, "statuses": {}})
+        for row in rows:
+            session_date = row["session_date"]
+            if hasattr(session_date, "date"):
+                session_date = session_date.date()
+            month_key = (row["class_id"], row["subject_id"], session_date.year, session_date.month)
+            group = groups[month_key]
+            student_id = row["student_id"]
+            group["students"][student_id] = {"roll": row["roll_number"], "name": row["full_name"]}
+            raw_status = (row.get("attendance_status") or "").lower()
+            if raw_status:
+                code = {
+                    "present": "P", "teacher_approved": "P", "late": "L",
+                    "absent": "A", "rejected": "R",
+                }.get(raw_status)
+                if code:
+                    # The register has one cell per calendar day. If multiple sessions
+                    # exist that day, keep the strongest attendance outcome: attended
+                    # (P) over late (L), then absent (A), then rejected (R).
+                    key = (student_id, session_date.day)
+                    priority = {"R": 0, "A": 1, "L": 2, "P": 3}
+                    previous = group["statuses"].get(key)
+                    if previous is None or priority[code] > priority[previous]:
+                        group["statuses"][key] = code
+            group["meta"] = row
+
+        wb = Workbook()
+        wb.remove(wb.active)
+        colors = {"P": "A7E8B2", "L": "A9D7FF", "A": "FFB3B3", "R": "D9DDE5"}
+        navy, navy_light, teal = "17365D", "24476F", "0F766E"
+        white, text_dark, muted, pale = "FFFFFF", "203047", "64748B", "F3F7FC"
+        thin = Side(style="thin", color="DCE5F0")
+        medium = Side(style="medium", color=navy)
+
+        for (class_id, subject_id, year, month), group in sorted(groups.items()):
+            meta = group["meta"]
+            days = monthrange(year, month)[1]
+            month_label = f"{month_name[month]} {year}"
+            raw_title = f"{meta['subject_code']}_{meta['class_name']}_S{meta['semester']}_{meta['section']}_{year}-{month:02d}"
+            sheet_title = "".join(ch if ch not in '[]:*?/\\' else "_" for ch in raw_title)[:31]
+            base_title, suffix = sheet_title, 1
+            while sheet_title in wb.sheetnames:
+                tail = f"_{suffix}"
+                sheet_title = base_title[:31-len(tail)] + tail
+                suffix += 1
+
+            ws = wb.create_sheet(sheet_title)
+            last_col = days + 3
+            last_letter = get_column_letter(last_col)
+            ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last_col)
+            title = ws.cell(1, 1, "AttendAI  |  MONTHLY ATTENDANCE REGISTER")
+            title.fill = PatternFill("solid", fgColor=navy)
+            title.font = Font(name="Aptos Display", size=16, bold=True, color=white)
+            title.alignment = Alignment(horizontal="left", vertical="center")
+            ws.row_dimensions[1].height = 32
+
+            ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last_col)
+            subtitle = ws.cell(2, 1,
+                f"{meta['subject_code']} — {meta['subject_name']}   •   {meta['class_name']}   •   "
+                f"Semester {meta['semester']} / Section {meta['section']}   •   {month_label}")
+            subtitle.fill = PatternFill("solid", fgColor="EAF1F8")
+            subtitle.font = Font(name="Aptos", size=10, bold=True, color=navy_light)
+            subtitle.alignment = Alignment(horizontal="left", vertical="center")
+            ws.row_dimensions[2].height = 24
+
+            headers = ["Roll Number", "Student Name"] + [
+                f"{day:02d}-{month_abbr[month]}" for day in range(1, days + 1)
+            ] + ["Attendance %"]
+            for col_idx, label in enumerate(headers, start=1):
+                cell = ws.cell(3, col_idx, label)
+                cell.fill = PatternFill("solid", fgColor=navy if col_idx <= 2 else navy_light)
+                cell.font = Font(name="Aptos", size=9, bold=True, color=white)
+                cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                cell.border = Border(left=thin, right=thin, top=thin, bottom=medium)
+            ws.row_dimensions[3].height = 26
+
+            ordered_students = sorted(group["students"].items(),
+                key=lambda item: (str(item[1]["roll"]).casefold(), str(item[1]["name"]).casefold()))
+            for student_id, student in ordered_students:
+                student_codes = [group["statuses"].get((student_id, day), "") for day in range(1, days + 1)]
+                counted = [code for code in student_codes if code in {"P", "L", "A"}]
+                attended = sum(code in {"P", "L"} for code in counted)
+                attendance_pct = attended / len(counted) if counted else None
+                ws.append([student["roll"], student["name"]] + student_codes + [attendance_pct])
+                row_num = ws.max_row
+                base_fill = white if row_num % 2 == 0 else pale
+                for col_idx in range(1, last_col + 1):
+                    cell = ws.cell(row_num, col_idx)
+                    cell.fill = PatternFill("solid", fgColor=base_fill)
+                    cell.font = Font(name="Aptos", size=10, color=text_dark)
+                    cell.alignment = Alignment(horizontal="left" if col_idx <= 2 else "center", vertical="center")
+                    cell.border = Border(left=thin, right=thin, top=thin, bottom=thin)
+                for day, code in enumerate(student_codes, start=1):
+                    if code:
+                        cell = ws.cell(row_num, day + 2)
+                        cell.fill = PatternFill("solid", fgColor=colors[code])
+                        cell.font = Font(name="Aptos", size=10, bold=True, color=text_dark)
+                pct_cell = ws.cell(row_num, last_col)
+                pct_cell.number_format = "0.00%"
+                pct_cell.font = Font(name="Aptos", size=10, bold=True, color=teal if attendance_pct is not None else muted)
+                pct_cell.fill = PatternFill("solid", fgColor="E5F4F1" if attendance_pct is not None else base_fill)
+                pct_cell.alignment = Alignment(horizontal="center", vertical="center")
+                ws.row_dimensions[row_num].height = 21
+
+            ws.freeze_panes = None  # Keep the register visually continuous; no freeze-pane divider.
+            ws.column_dimensions["A"].width = 17
+            ws.column_dimensions["B"].width = 27
+            for col in range(3, days + 3):
+                ws.column_dimensions[get_column_letter(col)].width = 10
+            ws.column_dimensions[last_letter].width = 16
+            ws.sheet_view.showGridLines = False
+            ws.sheet_view.zoomScale = 90
+            ws.sheet_properties.tabColor = teal
+            ws.sheet_properties.pageSetUpPr.fitToPage = True
+            ws.page_setup.fitToWidth = 1
+            ws.page_setup.fitToHeight = 0
+            ws.page_setup.orientation = "landscape"
+            ws.print_title_rows = "1:3"
+            ws.print_options.horizontalCentered = True
+            ws.page_margins.left = ws.page_margins.right = 0.25
+            ws.page_margins.top = ws.page_margins.bottom = 0.5
+
+        legend = wb.create_sheet("Legend")
+        legend.sheet_properties.tabColor = "D69E2E"
+        legend.merge_cells("A1:C1")
+        legend["A1"] = "AttendAI  |  ATTENDANCE LEGEND"
+        legend["A1"].fill = PatternFill("solid", fgColor=navy)
+        legend["A1"].font = Font(name="Aptos Display", size=15, bold=True, color=white)
+        legend["A1"].alignment = Alignment(vertical="center")
+        legend.row_dimensions[1].height = 32
+        for col, label in enumerate(["Code", "Meaning", "Colour"], start=1):
+            cell = legend.cell(3, col, label)
+            cell.fill = PatternFill("solid", fgColor=navy_light)
+            cell.font = Font(name="Aptos", bold=True, color=white)
+            cell.alignment = Alignment(horizontal="center")
+        legend_rows = [("P", "Present / Teacher Approved", "Green"), ("L", "Late", "Blue"),
+                       ("A", "Absent", "Red"), ("R", "Rejected", "Grey"),
+                       ("Blank", "No attendance record", "No fill")]
+        for code, meaning, color_name in legend_rows:
+            legend.append([code, meaning, color_name])
+            row_num = legend.max_row
+            for cell in legend[row_num]:
+                cell.font = Font(name="Aptos", size=11, color=text_dark)
+                cell.border = Border(left=thin, right=thin, top=thin, bottom=thin)
+                cell.alignment = Alignment(vertical="center")
+            if code in colors:
+                legend.cell(row_num, 1).fill = PatternFill("solid", fgColor=colors[code])
+                legend.cell(row_num, 1).font = Font(name="Aptos", size=11, bold=True, color=text_dark)
+        legend.column_dimensions["A"].width = 16
+        legend.column_dimensions["B"].width = 34
+        legend.column_dimensions["C"].width = 18
+        legend.sheet_view.showGridLines = False
+        legend.freeze_panes = "A4"
+
+        output = io.BytesIO()
+        wb.save(output)
+        output.seek(0)
+        return send_file(output, as_attachment=True,
+            download_name="AttendAI_Monthly_Attendance_Register.xlsx",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    except Exception:
+        logger.exception("Monthly attendance Excel export failed")
+        flash("Attendance Excel export failed.", "danger")
+        return redirect(url_for("teacher_reports"))
+    finally:
+        close_db(cursor, db)
 
 
 @app.route("/admin/users/<int:user_id>/toggle", methods=["POST"])

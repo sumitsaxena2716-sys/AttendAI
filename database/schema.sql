@@ -152,7 +152,7 @@ CREATE TABLE attendance_records (
     session_id INT NOT NULL,
     student_id INT NOT NULL,
 
-    attendance_status ENUM('present', 'late', 'absent', 'rejected')
+    attendance_status ENUM('present', 'late', 'absent', 'rejected', 'teacher_approved')
         NOT NULL,
 
     qr_verified BOOLEAN DEFAULT FALSE,

@@ -49,7 +49,7 @@
   async function loadAssignments() {
     const data = await api("/teacher-assignments"); cache.assignments = data.items || [];
     const body = document.getElementById("assignmentsTable");
-    body.innerHTML = cache.assignments.length ? cache.assignments.map(r => `<tr><td>${r.assignment_id}</td><td>${escapeHtml(r.teacher_name)} (#${r.teacher_id})</td><td>${escapeHtml(r.subject_name)} (#${r.subject_id})</td><td>${escapeHtml(r.class_name)} · Sem ${r.semester} · ${escapeHtml(r.section)} (#${r.class_id})</td><td>${escapeHtml(r.academic_year)}</td></tr>`).join("") : '<tr><td colspan="5" class="text-secondary">No assignments found.</td></tr>';
+    body.innerHTML = cache.assignments.length ? cache.assignments.map(r => `<tr><td>${r.assignment_id}</td><td>${escapeHtml(r.teacher_name)} (#${r.teacher_id})</td><td>${escapeHtml(r.subject_name)} (#${r.subject_id})</td><td>${escapeHtml(r.class_name)} Â· Sem ${r.semester} Â· ${escapeHtml(r.section)} (#${r.class_id})</td><td>${escapeHtml(r.academic_year)}</td></tr>`).join("") : '<tr><td colspan="5" class="text-secondary">No assignments found.</td></tr>';
   }
   async function refresh() {
     try { await Promise.all(["students","teachers","classes","subjects"].map(load)); await loadAssignments(); show("Academic records refreshed."); }
@@ -98,6 +98,71 @@
     try { await api("/teacher-assignments", {method:"POST",body:JSON.stringify(formData(form))}); form.reset(); show("Teacher assignment created."); await loadAssignments(); }
     catch(error){show(error.message,"danger");}
   });
-  document.getElementById("refreshAcademic").addEventListener("click", refresh);
-  (async () => { try { const data=await api("/csrf"); csrfToken=data.csrf_token; await refresh(); } catch(error){show(error.message,"danger");} })();
+  document.getElementById("refreshAcademic").addEventListener("click", async () => { await refresh(); await loadBatches(); });
+  (async () => { try { const data=await api("/csrf"); csrfToken=data.csrf_token; await refresh(); await loadBatches(); } catch(error){show(error.message,"danger");} })();
+  // Batch management: backed by class_sections so existing enrollment and
+  // attendance foreign keys remain unchanged.
+  let batchCache = [];
+  const batchForm = document.getElementById("batchForm");
+  const batchTable = document.getElementById("batchesTable");
+  function renderBatches(rows) {
+    if (!batchTable) return;
+    batchTable.innerHTML = rows.length ? rows.map(r => `<tr>
+      <td>${r.batch_id}</td><td>${escapeHtml(r.batch_name)}</td><td>${r.semester}</td>
+      <td>${escapeHtml(r.section)}</td><td>${escapeHtml(r.academic_year)}</td>
+      <td>${r.student_count}</td><td>${r.teacher_count}</td><td>${r.subject_count}</td>
+      <td><button class="btn btn-sm btn-outline-primary" type="button" data-batch-edit="${r.batch_id}">Edit</button></td>
+    </tr>`).join("") : '<tr><td colspan="9" class="text-center text-secondary">No batches found.</td></tr>';
+    const count = document.getElementById("batchesCount");
+    if (count) count.textContent = `${rows.length} batches`;
+  }
+  async function loadBatches() {
+    const data = await api("/batches");
+    batchCache = data.items || [];
+    renderBatches(batchCache);
+  }
+  if (batchForm) {
+    batchForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const id = batchForm.elements.record_id.value;
+      const data = formData(batchForm);
+      try {
+        await api(id ? `/batches/${id}` : "/batches", {
+          method: id ? "PUT" : "POST", body: JSON.stringify(data)
+        });
+        batchForm.reset();
+        batchForm.elements.record_id.value = "";
+        document.getElementById("batchFormTitle").textContent = "Create batch";
+        show(`Batch ${id ? "updated" : "created"} successfully.`);
+        await loadBatches();
+        await load("classes");
+      } catch (error) { show(error.message, "danger"); }
+    });
+    batchForm.addEventListener("reset", () => setTimeout(() => {
+      batchForm.elements.record_id.value = "";
+      document.getElementById("batchFormTitle").textContent = "Create batch";
+    }, 0));
+  }
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-batch-edit]");
+    if (!button) return;
+    const row = batchCache.find(item => Number(item.batch_id) === Number(button.dataset.batchEdit));
+    if (!row || !batchForm) return;
+    batchForm.elements.record_id.value = row.batch_id;
+    batchForm.elements.batch_name.value = row.batch_name;
+    batchForm.elements.semester.value = row.semester;
+    batchForm.elements.section.value = row.section;
+    batchForm.elements.academic_year.value = row.academic_year;
+    document.getElementById("batchFormTitle").textContent = `Edit batch #${row.batch_id}`;
+    batchForm.scrollIntoView({behavior:"smooth",block:"center"});
+  });
+  document.getElementById("batchSearch")?.addEventListener("input", event => {
+    const q = event.target.value.trim().toLowerCase();
+    renderBatches(batchCache.filter(r =>
+      [r.batch_name, r.semester, r.section, r.academic_year].some(v => String(v ?? "").toLowerCase().includes(q))
+    ));
+  });
+
 })();
+
+

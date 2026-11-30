@@ -54,8 +54,12 @@
     </div>
   </div>
   <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-    <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
-    <tbody>{% for user in users %}<tr><td>{{ user.user_id }}</td><td>{{ user.username }}</td><td>{{ user.email }}</td><td>{{ user.role|title }}</td><td><span class="badge {{ 'bg-success' if user.is_active else 'bg-secondary' }}">{{ 'Active' if user.is_active else 'Inactive' }}</span></td><td><form method="post" action="{{ url_for('admin_toggle_user', user_id=user.user_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ 'Deactivate' if user.is_active else 'Activate' }}</button></form></td></tr>{% else %}<tr><td colspan="6" class="text-center py-4 text-secondary">No users match the selected filters.</td></tr>{% endfor %}</tbody>
+    <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Account Action</th></tr></thead>
+    <tbody>{% for user in users %}<tr><td>{{ user.user_id }}</td><td>{{ user.username }}</td><td>{{ user.email }}</td><td>{{ user.role|title }}</td><td><span class="badge {{ 'bg-success' if user.is_active else 'bg-secondary' }}">{{ 'Active' if user.is_active else 'Inactive' }}</span></td><td class="d-flex gap-2 flex-wrap">
+      <form method="post" action="{{ url_for('admin_toggle_user', user_id=user.user_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">{{ 'Deactivate' if user.is_active else 'Activate' }}</button></form>
+      {% if user.is_active and user.user_id != session.get('user_id') %}<form method="post" action="{{ url_for('admin_reset_user_password', user_id=user.user_id) }}" onsubmit="return confirm('Issue a new temporary password? The user must change it at next login.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-warning">Reset password</button></form>{% endif %}
+    </td></tr>{% else %}<tr><td colspan="6" class="text-center py-4 text-secondary">No users match the selected filters.</td></tr>{% endfor %}</tbody>
   </table></div></div>
+  <p class="form-text mt-2">Passwords are securely hashed and cannot be viewed. Admins can issue one-time temporary passwords; users must change them at next login.</p>
 </div>
 {% endblock %}

@@ -354,3 +354,91 @@ def create_teacher_assignment():
         return jsonify(assignment_id=assignment_id,message="Teacher assignment created."),201
     except Exception: _rollback(db); raise
     finally: cur.close(); db.close()
+
+# Batch Management API
+# A batch is represented by the existing class_sections row. This preserves
+# foreign keys used by enrollments, teacher assignments and attendance sessions.
+@admin_api.get("/batches")
+def list_batches():
+    db = _db(); cur = db.cursor(dictionary=True)
+    try:
+        cur.execute("""
+            SELECT c.class_id AS batch_id, c.class_id, c.class_name AS batch_name,
+                   c.class_name, c.semester, c.section, c.academic_year,
+                   COUNT(DISTINCT e.student_id) AS student_count,
+                   COUNT(DISTINCT a.teacher_id) AS teacher_count,
+                   COUNT(DISTINCT e.subject_id) AS subject_count
+            FROM class_sections c
+            LEFT JOIN enrollments e ON e.class_id = c.class_id
+            LEFT JOIN teacher_subject_assignments a ON a.class_id = c.class_id
+            GROUP BY c.class_id, c.class_name, c.semester, c.section, c.academic_year
+            ORDER BY c.academic_year DESC, c.semester, c.class_name, c.section
+        """)
+        return jsonify(items=_rows(cur))
+    finally:
+        cur.close(); db.close()
+
+
+@admin_api.post("/batches")
+def create_batch():
+    data = _payload()
+    name = _required(data, "batch_name", 100)
+    section = _required(data, "section", 20)
+    year = _required(data, "academic_year", 20)
+    semester = _positive_int(data, "semester")
+    db = _db(); cur = db.cursor()
+    try:
+        cur.execute(
+            """INSERT INTO class_sections(class_name, semester, section, academic_year)
+               VALUES(%s, %s, %s, %s)""",
+            (name, semester, section, year),
+        )
+        batch_id = cur.lastrowid
+        _commit(db)
+        return jsonify(batch_id=batch_id, class_id=batch_id, message="Batch created."), 201
+    except Exception:
+        _rollback(db); raise
+    finally:
+        cur.close(); db.close()
+
+
+@admin_api.put("/batches/<int:batch_id>")
+def update_batch(batch_id):
+    data = _payload()
+    fields = []
+    values = []
+    allowed = {"batch_name", "semester", "section", "academic_year"}
+    if not set(data).intersection(allowed):
+        abort(400, description="No editable batch fields supplied.")
+    for key in allowed.intersection(data):
+        value = data[key]
+        if key == "batch_name":
+            value = _required(data, key, 100)
+            fields.append("class_name=%s")
+        elif key == "semester":
+            value = _positive_int(data, key)
+            fields.append("semester=%s")
+        elif key == "section":
+            value = _required(data, key, 20)
+            fields.append("section=%s")
+        else:
+            value = _required(data, key, 20)
+            fields.append("academic_year=%s")
+        values.append(value)
+    values.append(batch_id)
+    db = _db(); cur = db.cursor()
+    try:
+        cur.execute(
+            f"UPDATE class_sections SET {', '.join(fields)} WHERE class_id=%s",
+            tuple(values),
+        )
+        if cur.rowcount == 0:
+            cur.execute("SELECT class_id FROM class_sections WHERE class_id=%s", (batch_id,))
+            if not cur.fetchone():
+                abort(404, description="Batch not found.")
+        _commit(db)
+        return jsonify(message="Batch updated.")
+    except Exception:
+        _rollback(db); raise
+    finally:
+        cur.close(); db.close()

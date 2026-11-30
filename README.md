@@ -172,3 +172,18 @@ The page uses the `/api/admin/*` endpoints, obtains a session-bound CSRF token f
 `GET /api/admin/csrf`, and sends it in `X-CSRF-Token` for every state-changing request.
 All POST, PUT, PATCH, and DELETE requests are covered by the application's global
 CSRF guard. Existing records are not hard-deleted through this interface.
+
+
+## Latest feature update (2026-11-30)
+
+- Admin and authorized teachers can issue one-time temporary student passwords; admins can reset non-self user accounts. Password hashes are never displayed. Temporary credentials are shown once and the account is forced to change password on next login.
+- Teacher attendance exports are color-coded: Present=green, Late=yellow, Absent=red, Rejected=grey, Teacher Approved=blue. Session-specific and consolidated Excel exports are available.
+- Teacher reports include subject, daily and monthly attendance summaries and attendance percentages.
+- Expired five-minute QR sessions are finalized when the teacher live-attendance workspace polls; missing enrolled students are marked Absent. Completed sessions are locked, with a reason-required correction workflow and audit logging.
+- Batch directory and low-attendance watchlist/CSV export remain available.
+
+### One additive database migration
+
+Before using the Teacher Approved status, run `database/migrations/006_teacher_approved_attendance.sql` once in MySQL Workbench against `attendai_db`. This only expands the attendance status ENUM; it does not delete or rewrite existing attendance records. Existing migrations 004 (audit logs) and 005 (temporary password flag) must also already be applied. Do not drop or recreate the database.
+
+**Security:** Original passwords cannot be retrieved because only salted hashes are stored. Use Reset Password to issue a one-time temporary password.
