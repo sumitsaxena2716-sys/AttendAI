@@ -11,6 +11,7 @@ from time import monotonic
 from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 import json
+import pytest
 
 
 class FixedWindowLimiter:
@@ -18,6 +19,14 @@ class FixedWindowLimiter:
         self.limit = int(limit)
         self.window_seconds = int(window_seconds)
         self.max_keys = int(max_keys)
+
+        if self.limit < 1:
+            raise ValueError("limit must be at least 1")
+        if self.window_seconds < 1:
+            raise ValueError("window_seconds must be at least 1")
+        if self.max_keys < 1:
+            raise ValueError("max_keys must be at least 1")
+
         self._entries = {}
         self._lock = Lock()
 
@@ -33,7 +42,6 @@ class FixedWindowLimiter:
             entry = self._entries.get(key)
             if entry is None or now - entry[0] >= self.window_seconds:
                 if len(self._entries) >= self.max_keys:
-                    # Bounded memory: discard expired entries first, then oldest.
                     self._entries = {
                         k: v
                         for k, v in self._entries.items()
@@ -44,9 +52,11 @@ class FixedWindowLimiter:
                         self._entries.pop(oldest, None)
                 self._entries[key] = (now, 1)
                 return True
+
             started, count = entry
             if count >= self.limit:
                 return False
+
             self._entries[key] = (started, count + 1)
             return True
 
@@ -163,3 +173,23 @@ def write_audit_log(
             payload,
         ),
     )
+
+
+@pytest.mark.parametrize(
+    ("limit", "window_seconds", "max_keys"),
+    [
+        (0, 60, 100),
+        (-1, 60, 100),
+        (5, 0, 100),
+        (5, -10, 100),
+        (5, 60, 0),
+        (5, 60, -1),
+    ],
+)
+def test_limiter_rejects_invalid_configuration(limit, window_seconds, max_keys):
+    with pytest.raises(ValueError):
+        FixedWindowLimiter(
+            limit=limit,
+            window_seconds=window_seconds,
+            max_keys=max_keys,
+        )

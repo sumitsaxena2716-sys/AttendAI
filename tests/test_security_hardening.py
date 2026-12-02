@@ -1,6 +1,7 @@
 import io
 import sys
 import zipfile
+import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,3 +107,26 @@ def test_xlsx_rejects_too_many_zip_entries():
         assert "entries" in str(exc).lower()
     else:
         raise AssertionError("excessive ZIP entries should be rejected")
+
+
+@pytest.mark.parametrize(
+    ("limit", "window_seconds", "max_keys"),
+    [
+        (0, 60, 100),
+        (-1, 60, 100),
+        (5, 0, 100),
+        (5, -10, 100),
+        (5, 60, 0),
+        (5, 60, -1),
+    ],
+)
+def test_limiter_rejects_invalid_configuration(
+    limit, window_seconds, max_keys
+):
+    with pytest.raises(ValueError):
+        FixedWindowLimiter(
+            limit=limit,
+            window_seconds=window_seconds,
+            max_keys=max_keys,
+        )
+
