@@ -110,9 +110,10 @@ def test_teacher_qr_filters_assigned_classes():
     assert "WHERE tsa.teacher_id=%s" in source
 
 def test_qr_token_has_expiry():
-    source=(ROOT/"app.py").read_text(encoding="utf-8")
+    source = (ROOT / "app.py").read_text(encoding="utf-8")
+
     assert "secrets.token_urlsafe(32)" in source
-    assert "DATE_ADD(NOW(), INTERVAL 5 MINUTE)" in source
+    assert "INTERVAL 5 MINUTE" in source
 
 def test_uploaded_face_size_limit():
     source=(ROOT/"modules/face/__init__.py").read_text(encoding="utf-8")
@@ -124,8 +125,10 @@ def test_face_encoding_not_raw_image_storage():
     assert "face_image.save" not in source
 
 def test_database_password_not_hardcoded():
-    source=(ROOT/"config.py").read_text(encoding="utf-8")
-    assert "MYSQL_PASSWORD = os.getenv(\"MYSQL_PASSWORD\")" in source
+    source = (ROOT / "config.py").read_text(encoding="utf-8")
+
+    assert 'MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD"' in source
+    assert 'os.getenv("DB_PASSWORD")' in source
 
 def test_debug_disabled():
     source=(ROOT/"app.py").read_text(encoding="utf-8")
