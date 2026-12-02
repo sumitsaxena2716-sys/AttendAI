@@ -75,3 +75,34 @@ def test_limiter_separates_identities():
     limiter = FixedWindowLimiter(limit=1, window_seconds=60)
     assert limiter.allow("login", "127.0.0.1", "a", now=0)
     assert limiter.allow("login", "127.0.0.1", "b", now=0)
+
+
+def test_xlsx_rejects_excessive_uncompressed_size():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        zf.writestr("xl/workbook.xml", "<workbook/>")
+        zf.writestr("xl/large.xml", "A" * 2048)
+
+    try:
+        validate_xlsx_upload(upload(out.getvalue()), max_uncompressed_bytes=1024)
+    except ValueError as exc:
+        assert "uncompressed" in str(exc).lower()
+    else:
+        raise AssertionError("excessive uncompressed XLSX should be rejected")
+
+
+def test_xlsx_rejects_too_many_zip_entries():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        zf.writestr("xl/workbook.xml", "<workbook/>")
+        for index in range(5):
+            zf.writestr(f"xl/extra_{index}.xml", "<data/>")
+
+    try:
+        validate_xlsx_upload(upload(out.getvalue()), max_entries=4)
+    except ValueError as exc:
+        assert "entries" in str(exc).lower()
+    else:
+        raise AssertionError("excessive ZIP entries should be rejected")

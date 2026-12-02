@@ -12,6 +12,7 @@ from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 import json
 
+
 class FixedWindowLimiter:
     def __init__(self, limit=5, window_seconds=900, max_keys=10000):
         self.limit = int(limit)
@@ -58,8 +59,13 @@ class FixedWindowLimiter:
 sensitive_limiter = FixedWindowLimiter(limit=5, window_seconds=900)
 
 
-def validate_xlsx_upload(upload, max_bytes=5 * 1024 * 1024):
-    """Validate an uploaded XLSX file's extension, size and ZIP structure."""
+def validate_xlsx_upload(
+    upload,
+    max_bytes=5 * 1024 * 1024,
+    max_uncompressed_bytes=20 * 1024 * 1024,
+    max_entries=1000,
+):
+    """Validate an XLSX upload with compressed and expanded ZIP limits."""
 
     filename = getattr(upload, "filename", "") or ""
 
@@ -68,6 +74,9 @@ def validate_xlsx_upload(upload, max_bytes=5 * 1024 * 1024):
 
     if not hasattr(upload, "stream"):
         raise ValueError("Please upload a valid XLSX file.")
+
+    if max_bytes <= 0 or max_uncompressed_bytes <= 0 or max_entries <= 0:
+        raise ValueError("XLSX validation limits must be positive.")
 
     stream = upload.stream
 
@@ -96,6 +105,18 @@ def validate_xlsx_upload(upload, max_bytes=5 * 1024 * 1024):
                 if not required_parts.issubset(set(workbook.namelist())):
                     raise ValueError("Please upload a valid XLSX workbook.")
 
+                entries = workbook.infolist()
+
+                if len(entries) > max_entries:
+                    raise ValueError("XLSX workbook contains too many ZIP entries.")
+
+                total_uncompressed_size = sum(entry.file_size for entry in entries)
+
+                if total_uncompressed_size > max_uncompressed_bytes:
+                    raise ValueError(
+                        "XLSX workbook exceeds the maximum uncompressed size."
+                    )
+
                 if workbook.testzip() is not None:
                     raise ValueError("Please upload a valid XLSX workbook.")
 
@@ -111,7 +132,15 @@ def validate_xlsx_upload(upload, max_bytes=5 * 1024 * 1024):
             except (AttributeError, OSError):
                 pass
 
-def write_audit_log(cursor, actor_user_id, event_type, resource_type=None, resource_id=None, details=None):
+
+def write_audit_log(
+    cursor,
+    actor_user_id,
+    event_type,
+    resource_type=None,
+    resource_id=None,
+    details=None,
+):
     """Insert a privacy-conscious audit event using the caller's transaction.
 
     Callers should pass only non-sensitive metadata. Passwords, OTPs, face
@@ -126,6 +155,11 @@ def write_audit_log(cursor, actor_user_id, event_type, resource_type=None, resou
         """INSERT INTO audit_logs
            (actor_user_id, event_type, resource_type, resource_id, details_json)
            VALUES (%s, %s, %s, %s, %s)""",
-        (actor_user_id, event_type[:80], resource_type[:80] if resource_type else None,
-         str(resource_id)[:100] if resource_id is not None else None, payload),
+        (
+            actor_user_id,
+            event_type[:80],
+            resource_type[:80] if resource_type else None,
+            str(resource_id)[:100] if resource_id is not None else None,
+            payload,
+        ),
     )
